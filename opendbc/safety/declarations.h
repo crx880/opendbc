@@ -230,6 +230,10 @@ typedef safety_config (*safety_hook_init)(uint16_t param);
 typedef void (*rx_hook)(const CANPacket_t *msg);
 typedef bool (*tx_hook)(const CANPacket_t *msg);  // returns true if the message is allowed
 typedef bool (*fwd_hook)(int bus_num, int addr);      // returns true if the message should be blocked from forwarding
+// zoompilot: sets in clear (zeroed, CANPACKET_DATA_SIZE_MAX bytes) the data bits to drop from the copy of a frame the
+// fwd hook let through (msg->bus is the bus it came from). Only clearing is possible: the header and every other bit
+// go out as received, and the received frame, which the rx hook and openpilot see, is not touched.
+typedef void (*fwd_clear_hook)(const CANPacket_t *msg, uint8_t *clear);
 
 typedef struct {
   safety_hook_init init;
@@ -240,10 +244,12 @@ typedef struct {
   compute_checksum_t compute_checksum;
   get_counter_t get_counter;
   get_quality_flag_valid_t get_quality_flag_valid;
+  fwd_clear_hook fwd_clear;
 } safety_hooks;
 
 bool safety_rx_hook(const CANPacket_t *msg);
 bool safety_tx_hook(CANPacket_t *msg);
+void safety_fwd_rewrite(CANPacket_t *msg);
 bool get_longitudinal_allowed(void);
 
 // provided by the platform (firmware timer driver, or the test harness)

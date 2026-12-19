@@ -352,6 +352,14 @@ static bool mazda_fwd_hook(int bus_num, int addr) {
   return block_msg;
 }
 
+// With the radar live (stock longitudinal) the camera's copy of CRZ_BTNS loses the driver's TJA press, so the camera
+// never arms its own TJA/CTS to co-steer with openpilot. The car side keeps the press.
+static void mazda_fwd_clear(const CANPacket_t *msg, uint8_t *clear) {
+  if (!safety_setup.mazda_longitudinal && msg_matches(msg, MAZDA_CRZ_BTNS, MAZDA_MAIN)) {
+    clear[MAZDA_TJA_BUTTON_BIT / 8U] = (uint8_t)(1U << (MAZDA_TJA_BUTTON_BIT % 8U));
+  }
+}
+
 static safety_config mazda_init(uint16_t param) {
   static const CanMsg MAZDA_TX_MSGS[] = {
     {MAZDA_LKAS, 0, 8, .check_relay = true, .disable_static_blocking = true},
@@ -415,6 +423,7 @@ static const safety_hooks mazda_hooks = {
   .rx = mazda_rx_hook,
   .tx = mazda_tx_hook,
   .fwd = mazda_fwd_hook,
+  .fwd_clear = mazda_fwd_clear,
 };
 
 #endif  // SAFETY_MODES_MAZDA_H
