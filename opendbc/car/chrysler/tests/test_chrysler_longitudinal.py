@@ -115,6 +115,20 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
     self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
 
+  def test_factory_aeb_passthrough_acc_brk_prep(self):
+    for long_active in (True, False):
+      with self.subTest(long_active=long_active):
+        sends = step_long(self.ci, accel=1.0, long_active=long_active, ACC_BRK_PREP=1,
+                          ACC_DECEL_REQ=1, ACC_DECEL=3.994, ENGINE_TORQUE_REQUEST=290.25)
+        das = self._last(sends)
+        self.assertEqual(das["ACC_ACTIVE"], 0)
+        self.assertEqual(das["ACC_BRK_PREP"], 1)
+        self.assertEqual(das["ACC_DECEL_REQ"], 1)
+        self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
+        self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 20.0, places=2)
+        self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+        self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
+
   def test_no_stock_buttons_or_icbm_when_long(self):
     step_long(self.ci)
     self.ci.CC.frame = 10

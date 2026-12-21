@@ -98,7 +98,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
       can_sends.append(chryslercan.create_lkas_command(self.packer, self.CP, int(apply_torque), lkas_control_bit))
 
     if self.CP.openpilotLongitudinalControl and self.frame % self.params.LONG_STEP == 0:
-      aeb_passthrough = CS.das_3_collision_brk_prep == 1 or CS.das_3_acc_decel_req > 1
+      aeb_passthrough = CS.das_3_collision_brk_prep == 1 or CS.das_3_acc_brk_prep == 1 or CS.das_3_acc_decel_req > 1
       applied_accel = float(np.clip(CC.actuators.accel, self.params.ACCEL_MIN, self.params.ACCEL_MAX))
       active = 0
       standstill = 0
@@ -114,6 +114,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
         acc_decel_req = CS.das_3_acc_decel_req
         acc_decel = CS.das_3_acc_decel
         collision_brk_prep = CS.das_3_collision_brk_prep
+        acc_brk_prep = CS.das_3_acc_brk_prep
       elif not CC.longActive:
         self.brake_pre_drop = 0
         engine_torque_req = float(np.clip(CS.das_3_engine_torque_req, self.params.TORQUE_MIN, 20.0))

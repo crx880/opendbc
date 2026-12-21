@@ -213,6 +213,20 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
       self.assertFalse(self.safety.get_controls_allowed())
       self._rx(self._button_msg(cancel=False))
 
+  def test_buttons_cancel_precedence_over_resume(self):
+    self._rx(self._acc_msg(True))
+    self._rx(self._button_msg())
+
+    self.safety.set_controls_allowed(True)
+    self._rx(self._button_msg(cancel=True, resume=True))
+    self.assertFalse(self.safety.get_controls_allowed())
+    self._rx(self._button_msg())
+
+    self.safety.set_controls_allowed(False)
+    self._rx(self._button_msg(cancel=True, resume=True))
+    self.assertFalse(self.safety.get_controls_allowed())
+    self._rx(self._button_msg())
+
   def test_buttons_do_not_engage_without_main_or_with_brake(self):
     for main_on in (False, True):
       self._rx(self._acc_msg(main_on))
@@ -245,11 +259,14 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
   def test_das_3_inactive(self):
     self.safety.set_controls_allowed(False)
     self.assertTrue(self._tx(self._das_3_msg()))
+    self.assertTrue(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST=20.0)))
+    self.assertTrue(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST=-50.0)))
 
     active = [
       {"ACC_ACTIVE": 1}, {"ACC_DECEL_REQ": 1}, {"ACC_DECEL": 3.0},
       {"ENGINE_TORQUE_REQUEST_MAX": 1}, {"ACC_STANDSTILL": 1}, {"ACC_GO": 1},
       {"ENGINE_TORQUE_REQUEST": 21.0}, {"ENGINE_TORQUE_REQUEST": -51.0},
+      {"GR_MAX_REQ": 1}, {"ACC_FAULTED": 1},
     ]
     for values in active:
       with self.subTest(values=values):
@@ -259,16 +276,49 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
     self.safety.set_controls_allowed(True)
 
     self.assertTrue(self._tx(self._das_3_msg(ACC_ACTIVE=1, ENGINE_TORQUE_REQUEST=100.0)))
+    self.assertTrue(self._tx(self._das_3_msg(ACC_ACTIVE=1, ENGINE_TORQUE_REQUEST=320.0)))
+    self.assertTrue(self._tx(self._das_3_msg(ACC_ACTIVE=1, ENGINE_TORQUE_REQUEST=-50.0)))
     self.assertFalse(self._tx(self._das_3_msg(ACC_DECEL=-4.0)))
     self.assertFalse(self._tx(self._das_3_msg(ACC_DECEL=4.0)))
     self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST=-51.0)))
     self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST=321.0)))
     self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST_MAX=1, ACC_DECEL_REQ=1)))
+    self.assertFalse(self._tx(self._das_3_msg(GR_MAX_REQ=1)))
+    self.assertFalse(self._tx(self._das_3_msg(ACC_FAULTED=1)))
 
   def test_das_3_aeb_passthrough_when_inactive(self):
     self.safety.set_controls_allowed(False)
     self.assertTrue(self._tx(self._das_3_msg(COLLISION_BRK_PREP=1, ACC_DECEL_REQ=1, ACC_DECEL=0.0)))
     self.assertTrue(self._tx(self._das_3_msg(ACC_DECEL_REQ=2, ACC_DECEL=-2.0)))
+    self.assertTrue(self._tx(self._das_3_msg(ACC_BRK_PREP=1, ACC_DECEL_REQ=1, ACC_DECEL=-2.0)))
+
+    # exact boundaries accepted in AEB passthrough
+    self.assertTrue(self._tx(self._das_3_msg(COLLISION_BRK_PREP=1, ENGINE_TORQUE_REQUEST=20.0)))
+    self.assertTrue(self._tx(self._das_3_msg(COLLISION_BRK_PREP=1, ENGINE_TORQUE_REQUEST=-50.0)))
+    self.assertTrue(self._tx(self._das_3_msg(COLLISION_BRK_PREP=1, ACC_DECEL=3.994)))
+    self.assertTrue(self._tx(self._das_3_msg(COLLISION_BRK_PREP=1, ACC_DECEL=-10.0)))
+
+  def test_das_3_aeb_passthrough_invalid_fields(self):
+    invalid = [
+      {"ENGINE_TORQUE_REQUEST": 21.0},
+      {"ENGINE_TORQUE_REQUEST": -51.0},
+      {"ENGINE_TORQUE_REQUEST_MAX": 1},
+      {"ACC_GO": 1},
+      {"ACC_STANDSTILL": 1},
+      {"ACC_ACTIVE": 1},
+      {"ACC_DECEL": 4.0},
+      {"GR_MAX_REQ": 1},
+      {"ACC_FAULTED": 1},
+      {"DISABLE_FUEL_SHUTOFF": 1},
+    ]
+    for controls_allowed in (False, True):
+      self.safety.set_controls_allowed(controls_allowed)
+      self.assertTrue(self._tx(self._das_3_msg(COLLISION_BRK_PREP=1, ACC_DECEL=-2.0)))
+      self.assertTrue(self._tx(self._das_3_msg(ACC_BRK_PREP=1, ACC_DECEL=-2.0)))
+      for flag in ({"COLLISION_BRK_PREP": 1}, {"ACC_BRK_PREP": 1}):
+        for values in invalid:
+          with self.subTest(controls_allowed=controls_allowed, flag=flag, values=values):
+            self.assertFalse(self._tx(self._das_3_msg(**flag, **values)))
 
 
 if __name__ == "__main__":

@@ -28,6 +28,11 @@ class CarState(CarStateBase, MadsCarState, CarStateExt):
       self.shifter_values = can_define.dv["GEAR"]["PRNDL"]
 
     self.distance_button = 0
+    self.das_3_engine_torque_req = 0.0
+    self.das_3_collision_brk_prep = 0
+    self.das_3_acc_decel_req = 0
+    self.das_3_acc_decel = 0.0
+    self.das_3_acc_brk_prep = 0
 
   def update(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
@@ -85,6 +90,7 @@ class CarState(CarStateBase, MadsCarState, CarStateExt):
       self.das_3_collision_brk_prep = cp_cruise.vl["DAS_3"]["COLLISION_BRK_PREP"]
       self.das_3_acc_decel_req = cp_cruise.vl["DAS_3"]["ACC_DECEL_REQ"]
       self.das_3_acc_decel = cp_cruise.vl["DAS_3"]["ACC_DECEL"]
+      self.das_3_acc_brk_prep = cp_cruise.vl["DAS_3"]["ACC_BRK_PREP"]
 
     ret.cruiseState.available = cp_cruise.vl["DAS_3"]["ACC_AVAILABLE"] == 1
     ret.cruiseState.enabled = cp_cruise.vl["DAS_3"]["ACC_ACTIVE"] == 1

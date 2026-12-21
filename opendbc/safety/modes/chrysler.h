@@ -130,9 +130,9 @@ static void chrysler_rx_hook(const CANPacket_t *msg) {
 
     if (cancel) {
       exit_controls();
-    }
-    if (set_or_resume && (safety.cruise_button_prev == 0U) && safety.acc_main_on && !safety.brake_pressed) {
+    } else if (set_or_resume && (safety.cruise_button_prev == 0U) && safety.acc_main_on && !safety.brake_pressed) {
       enter_controls();
+    } else {
     }
     safety.cruise_button_prev = set_or_resume ? 1U : 0U;
   }
@@ -239,21 +239,33 @@ static bool chrysler_tx_hook(const CANPacket_t *msg) {
     const bool acc_active = GET_BIT(msg, 21U);
     const uint16_t decel_raw = (uint16_t)(((msg->data[2] & 0x0FU) << 8) | msg->data[3]);
     const uint8_t decel_req = (uint8_t)((msg->data[4] >> 4) & 0x07U);
-    const bool aeb_passthrough = GET_BIT(msg, 48U) || (decel_req > 1U);
+    const bool acc_brk_prep = GET_BIT(msg, 49U);
+    const uint8_t gr_max_req = (uint8_t)(msg->data[4] & 0x0FU);
+    const uint8_t acc_faulted = (uint8_t)((msg->data[5] >> 6U) & 0x03U);
+    const bool disable_fuel_shutoff = GET_BIT(msg, 23U);
+    const bool aeb_passthrough = GET_BIT(msg, 48U) || acc_brk_prep || (decel_req > 1U);
 
     if (aeb_passthrough) {
-      // Factory AEB passthrough: never block.
+      const bool invalid = (etr_raw < ETR_MIN_RAW) || (etr_raw > ETR_IDLE_MAX_RAW) ||
+                           etr_max || acc_go || acc_standstill || acc_active ||
+                           (decel_raw > DECEL_NEUTRAL_RAW) ||
+                           (gr_max_req != 0U) || (acc_faulted != 0U) || disable_fuel_shutoff;
+      if (invalid) {
+        tx = false;
+      }
     } else if (!get_longitudinal_allowed()) {
       const bool invalid = acc_active || (decel_req != 0U) || (decel_raw != DECEL_NEUTRAL_RAW) ||
                            etr_max || acc_standstill || acc_go ||
-                           (etr_raw > ETR_IDLE_MAX_RAW) || (etr_raw < ETR_MIN_RAW);
+                           (etr_raw > ETR_IDLE_MAX_RAW) || (etr_raw < ETR_MIN_RAW) ||
+                           acc_brk_prep || (gr_max_req != 0U) || (acc_faulted != 0U);
       if (invalid) {
         tx = false;
       }
     } else {
       const bool invalid = (decel_raw < DECEL_MIN_RAW) || (decel_raw > DECEL_NEUTRAL_RAW) ||
                            (etr_raw < ETR_MIN_RAW) || (etr_raw > ETR_MAX_RAW) ||
-                           (etr_max && (decel_req != 0U));
+                           (etr_max && (decel_req != 0U)) ||
+                           acc_brk_prep || (gr_max_req != 0U) || (acc_faulted != 0U);
       if (invalid) {
         tx = false;
       }

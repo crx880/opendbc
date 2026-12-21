@@ -28,7 +28,7 @@ class TestRamDtCarState(unittest.TestCase):
     ci = interface(True)
     ret = self._feed(ci, {
       "ENGINE_TORQUE_REQUEST": 12.5, "COLLISION_BRK_PREP": 1,
-      "ACC_DECEL_REQ": 2, "ACC_DECEL": -3.0,
+      "ACC_DECEL_REQ": 2, "ACC_DECEL": -3.0, "ACC_BRK_PREP": 1,
       "ACC_AVAILABLE": 1, "ACC_ACTIVE": 1, "ACC_STANDSTILL": 1,
     }, speed=0.0)
 
@@ -36,6 +36,7 @@ class TestRamDtCarState(unittest.TestCase):
     self.assertEqual(ci.CS.das_3_collision_brk_prep, 1)
     self.assertEqual(ci.CS.das_3_acc_decel_req, 2)
     self.assertAlmostEqual(ci.CS.das_3_acc_decel, -3.0, places=2)
+    self.assertEqual(ci.CS.das_3_acc_brk_prep, 1)
     self.assertTrue(ret.cruiseState.available)
     self.assertFalse(ret.cruiseState.enabled)
     self.assertEqual(ret.cruiseState.standstill, ret.standstill)
