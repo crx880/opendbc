@@ -2,7 +2,7 @@ import unittest
 
 from opendbc.car import structs
 from opendbc.car.chrysler.tests.conftest import (
-  LongCtrlState, car_interface, das_3_frames, parse_frame, step_long,
+  LongCtrlState, car_interface, cc_reader, das_3_frames, feed_long_can, parse_frame, step_long,
 )
 
 
@@ -92,11 +92,76 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
     self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
 
+  def test_factory_aeb_passthrough_acc_decel_req_above_one(self):
+    sends = step_long(self.ci, accel=1.0, ACC_DECEL_REQ=2, ACC_DECEL=-2.5, ENGINE_TORQUE_REQUEST=12.5)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_ACTIVE"], 0)
+    self.assertEqual(das["ACC_DECEL_REQ"], 2)
+    self.assertAlmostEqual(das["ACC_DECEL"], -2.5, places=2)
+    self.assertEqual(das["COLLISION_BRK_PREP"], 0)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 12.5, places=2)
+    self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
+
+  def test_factory_aeb_passthrough_when_long_inactive(self):
+    sends = step_long(self.ci, long_active=False, ENGINE_TORQUE_REQUEST=12.5,
+                      COLLISION_BRK_PREP=1, ACC_DECEL_REQ=2, ACC_DECEL=-3.0)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_ACTIVE"], 0)
+    self.assertEqual(das["COLLISION_BRK_PREP"], 1)
+    self.assertEqual(das["ACC_DECEL_REQ"], 2)
+    self.assertAlmostEqual(das["ACC_DECEL"], -3.0, places=2)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 12.5, places=2)
+    self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
+
   def test_no_stock_buttons_or_icbm_when_long(self):
+    step_long(self.ci)
+    self.ci.CC.frame = 10
     CC = structs.CarControl()
     CC.cruiseControl.cancel = True
     sends = self.ci.apply(CC.as_reader(), structs.CarControlSP(), 0)[1]
     self.assertNotIn(0xB1, [addr for addr, _, _ in sends])
+
+    self.ci.CC.frame = 10
+    CC = structs.CarControl()
+    CC.cruiseControl.resume = True
+    sends = self.ci.apply(CC.as_reader(), structs.CarControlSP(), 0)[1]
+    self.assertNotIn(0xB1, [addr for addr, _, _ in sends])
+
+    self.ci.CC.frame = 10
+    self.ci.CS.button_counter = 1
+    cc_sp = structs.CarControlSP()
+    cc_sp.intelligentCruiseButtonManagement.sendButton = structs.IntelligentCruiseButtonManagement.SendButtonState.increase
+    sends = self.ci.apply(structs.CarControl().as_reader(), cc_sp, 0)[1]
+    self.assertNotIn(0xB1, [addr for addr, _, _ in sends])
+
+  def test_stock_buttons_still_send_when_not_long(self):
+    ci = car_interface(alpha_long=False)
+    ci.CC.frame = 10
+    CC = structs.CarControl()
+    CC.cruiseControl.cancel = True
+    sends = ci.apply(CC.as_reader(), structs.CarControlSP(), 0)[1]
+    self.assertIn(0xB1, [addr for addr, _, _ in sends])
+
+  def test_odd_frame_persists_applied_accel(self):
+    sends = step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0)
+    das = self._last(sends)
+    self.assertAlmostEqual(das["ACC_DECEL"], -1.5, places=2)
+
+    feed_long_can(self.ci, speed=0.0)
+    new_even, _ = self.ci.apply(cc_reader(accel=-1.5, long_state=LongCtrlState.stopping), structs.CarControlSP(), 0)
+    self.assertAlmostEqual(new_even.accel, -1.5, places=3)
+    new_odd, sends = self.ci.apply(cc_reader(accel=-1.2, long_state=LongCtrlState.stopping), structs.CarControlSP(), 0)
+    self.assertAlmostEqual(new_odd.accel, -1.5, places=3)
+    self.assertEqual(das_3_frames(sends), [])
+
+    feed_long_can(self.ci, speed=0.0)
+    new_even, _ = self.ci.apply(cc_reader(accel=0.7, long_state=LongCtrlState.starting), structs.CarControlSP(), 0)
+    self.assertAlmostEqual(new_even.accel, 0.0, places=3)
+    new_odd, sends = self.ci.apply(cc_reader(accel=0.7, long_state=LongCtrlState.starting), structs.CarControlSP(), 0)
+    self.assertAlmostEqual(new_odd.accel, 0.0, places=3)
+    self.assertEqual(das_3_frames(sends), [])
 
   def test_torque_stays_in_bounds(self):
     for _ in range(60):

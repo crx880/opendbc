@@ -36,8 +36,7 @@ def das_3_frames(sends):
   return [dat for addr, dat, bus in sends if addr == DAS_3 and bus == 0]
 
 
-def step_long(ci, accel=0.5, long_active=True, long_state=LongCtrlState.pid, speed=20.0, **das_3_overrides):
-  """Feed one RAM DT DAS_3/ESP_8 pair, then advance two 100 Hz controller frames (one DAS_3)."""
+def feed_long_can(ci, speed=20.0, **das_3_overrides):
   packer = CANPacker(DBC_NAME)
   values = {
     "ENGINE_TORQUE_REQUEST": 12.5, "ACC_AVAILABLE": 1, "ACC_ACTIVE": 0,
@@ -50,16 +49,22 @@ def step_long(ci, accel=0.5, long_active=True, long_state=LongCtrlState.pid, spe
     (ESP_8, packer.make_can_msg("ESP_8", 0, {"Vehicle_Speed": speed})[1], 0),
   ])])
 
+
+def cc_reader(accel=0.5, long_active=True, long_state=LongCtrlState.pid):
   CC = structs.CarControl()
   CC.longActive = long_active
   CC.actuators.accel = accel
   CC.actuators.longControlState = long_state
-  cc_reader = CC.as_reader()
+  return CC.as_reader()
+
+
+def step_long(ci, accel=0.5, long_active=True, long_state=LongCtrlState.pid, speed=20.0, **das_3_overrides):
+  """Feed one RAM DT DAS_3/ESP_8 pair, then advance two 100 Hz controller frames (one DAS_3)."""
+  feed_long_can(ci, speed, **das_3_overrides)
+  cc_reader_ = cc_reader(accel, long_active, long_state)
   cc_sp = structs.CarControlSP()
 
   sends = []
-  sends.extend(ci.apply(cc_reader, cc_sp, 0)[1])
-  ci.frame += 1
-  sends.extend(ci.apply(cc_reader, cc_sp, 0)[1])
-  ci.frame += 1
+  sends.extend(ci.apply(cc_reader_, cc_sp, 0)[1])
+  sends.extend(ci.apply(cc_reader_, cc_sp, 0)[1])
   return sends

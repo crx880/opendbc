@@ -32,6 +32,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
     self.params = CarControllerParams(CP)
     self.engine_torque_req_last = 0.0
     self.brake_pre_drop = 0
+    self.long_applied_accel = 0.0
 
   def update(self, CC, CC_SP, CS, now_nanos):
     MadsCarController.update_mads(self, CC, CC_SP, CS)
@@ -171,6 +172,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
 
       engine_torque_req = float(np.clip(engine_torque_req, self.params.TORQUE_MIN, self.params.TORQUE_MAX))
       self.engine_torque_req_last = engine_torque_req
+      self.long_applied_accel = applied_accel
 
       can_sends.append(chryslercan.create_das_3(
         self.packer, active, int(CS.out.cruiseState.available), engine_torque_req,
@@ -187,7 +189,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
     self.frame += 1
 
     new_actuators = CC.actuators.as_builder()
-    new_actuators.accel = applied_accel
+    new_actuators.accel = self.long_applied_accel if self.CP.openpilotLongitudinalControl else applied_accel
     new_actuators.torque = self.apply_torque_last / self.params.STEER_MAX
     new_actuators.torqueOutputCan = self.apply_torque_last
 
