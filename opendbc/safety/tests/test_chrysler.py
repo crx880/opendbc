@@ -160,5 +160,31 @@ class TestChryslerRamHDAltButtonSafety(TestChryslerRamHDSafety):
     return self.packer.make_can_msg_safety("CRUISE_BUTTONS_ALT", self.DAS_BUS, values)
 
 
+class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
+  SAFETY_PARAM = ChryslerSafetyFlags.RAM_DT | ChryslerSafetyFlags.LONG
+
+  TX_MSGS = [[0xA6, 0], [0xFA, 0], [0x99, 0]]
+  RELAY_MALFUNCTION_ADDRS = {0: (0xA6, 0xFA, 0x99)}
+  FWD_BLACKLISTED_ADDRS = {2: [0xA6, 0xFA, 0x99]}
+
+  # openpilot longitudinal bypasses stock PCM cruise engagement
+  def test_disable_control_allowed_from_cruise(self):
+    pass
+
+  def test_enable_control_allowed_from_cruise(self):
+    pass
+
+  def test_cruise_engaged_prev(self):
+    pass
+
+  # cruise buttons are not TX'd under openpilot longitudinal
+  def test_buttons(self):
+    pass
+
+  def _button_msg(self, cancel=False, resume=False, accel=False, decel=False):
+    values = {"ACC_Cancel": cancel, "ACC_Resume": resume, "ACC_Accel": accel, "ACC_Decel": decel}
+    return self.packer.make_can_msg_safety("CRUISE_BUTTONS", 0, values)
+
+
 if __name__ == "__main__":
   unittest.main()

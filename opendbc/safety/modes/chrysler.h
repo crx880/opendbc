@@ -212,6 +212,7 @@ static bool chrysler_tx_hook(const CANPacket_t *msg) {
 
 static safety_config chrysler_init(uint16_t param) {
   const uint32_t CHRYSLER_PARAM_RAM_DT = 1U;  // set for Ram DT platform
+  const uint32_t CHRYSLER_PARAM_LONG = 4U;
 
   static const RxCheck chrysler_ram_dt_rx_checks[] = {
     {.msg = {{CHRYSLER_RAM_DT_EPS_2, 0, 8, 100U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
@@ -244,6 +245,22 @@ static safety_config chrysler_init(uint16_t param) {
     {CHRYSLER_RAM_DT_DAS_6, 0, 8, .check_relay = true},
   };
 
+  static const RxCheck chrysler_ram_dt_long_rx_checks[] = {
+    {.msg = {{CHRYSLER_RAM_DT_EPS_2, 0, 8, 100U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_ESP_1, 0, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_ESP_8, 0, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_ECM_5, 0, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_DAS_3, 2, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_Center_Stack_2, 0, 8, 1U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true, .ignore_frequency_check = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_CRUISE_BUTTONS, 0, 3, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+  };
+
+  static const CanMsg CHRYSLER_RAM_DT_LONG_TX_MSGS[] = {
+    {CHRYSLER_RAM_DT_LKAS_COMMAND, 0, 8, .check_relay = true},
+    {CHRYSLER_RAM_DT_DAS_6, 0, 8, .check_relay = true},
+    {CHRYSLER_RAM_DT_DAS_3, 0, 8, .check_relay = true},
+  };
+
 #ifdef ALLOW_DEBUG
   static const RxCheck chrysler_ram_hd_rx_checks[] = {
     {.msg = {{CHRYSLER_RAM_HD_EPS_2, 0, 8, 100U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
@@ -264,9 +281,15 @@ static safety_config chrysler_init(uint16_t param) {
 
   bool enable_ram_dt = GET_FLAG(param, CHRYSLER_PARAM_RAM_DT);
 
+  safety_setup.chrysler_long = enable_ram_dt && GET_FLAG(param, CHRYSLER_PARAM_LONG);
+
   if (enable_ram_dt) {
     safety_setup.chrysler_platform = CHRYSLER_RAM_DT;
-    ret = BUILD_SAFETY_CFG(chrysler_ram_dt_rx_checks, CHRYSLER_RAM_DT_TX_MSGS);
+    if (safety_setup.chrysler_long) {
+      ret = BUILD_SAFETY_CFG(chrysler_ram_dt_long_rx_checks, CHRYSLER_RAM_DT_LONG_TX_MSGS);
+    } else {
+      ret = BUILD_SAFETY_CFG(chrysler_ram_dt_rx_checks, CHRYSLER_RAM_DT_TX_MSGS);
+    }
 #ifdef ALLOW_DEBUG
   } else if (enable_ram_hd) {
     static const CanMsg CHRYSLER_RAM_HD_TX_MSGS[] = {

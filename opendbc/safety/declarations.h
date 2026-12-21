@@ -480,6 +480,7 @@ typedef struct {
   int alternative_experience;
 
   ChryslerPlatform chrysler_platform;
+  bool chrysler_long;
 
   GmHardware gm_hw;
   const LongitudinalLimits *gm_long_limits;
