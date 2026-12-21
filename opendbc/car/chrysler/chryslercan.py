@@ -77,6 +77,26 @@ def create_cruise_buttons(packer, cruise_msg, frame, bus, cancel=False, resume=F
   return packer.make_can_msg(cruise_msg, bus, values)
 
 
+def create_das_3(packer, active, available, engine_torque_req, engine_torque_req_max, disable_fuel_shutoff,
+                 acc_decel_req, acc_decel, standstill, go, collision_brk_prep=0, acc_brk_prep=0):
+  values = {
+    "ENGINE_TORQUE_REQUEST": engine_torque_req,
+    "ENGINE_TORQUE_REQUEST_MAX": int(engine_torque_req_max),
+    "ACC_STANDSTILL": int(standstill),
+    "ACC_GO": int(go),
+    "ACC_DECEL": acc_decel,
+    "ACC_AVAILABLE": int(available),
+    "ACC_ACTIVE": int(active),
+    "DISABLE_FUEL_SHUTOFF": int(disable_fuel_shutoff),
+    "GR_MAX_REQ": 0,
+    "ACC_DECEL_REQ": acc_decel_req,
+    "ACC_FAULTED": 0,
+    "COLLISION_BRK_PREP": int(collision_brk_prep),
+    "ACC_BRK_PREP": int(acc_brk_prep),
+  }
+  return packer.make_can_msg("DAS_3", 0, values)
+
+
 def chrysler_checksum(address: int, sig, d: bytearray) -> int:
   # standard CRC-8 SAE J1850 (poly 0x1D, init 0xFF, final XOR 0xFF)
   crc = 0xFF
