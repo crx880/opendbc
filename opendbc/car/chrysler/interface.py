@@ -33,6 +33,21 @@ class CarInterface(CarInterfaceBase):
       ret.safetyConfigs[0].safetyParam |= ChryslerSafetyFlags.RAM_HD.value
     elif candidate in RAM_DT:
       ret.safetyConfigs[0].safetyParam |= ChryslerSafetyFlags.RAM_DT.value
+      if candidate == CAR.RAM_1500_5TH_GEN:
+        ret.alphaLongitudinalAvailable = True
+        if alpha_long:
+          ret.openpilotLongitudinalControl = True
+          ret.pcmCruise = False
+          ret.safetyConfigs[0].safetyParam |= ChryslerSafetyFlags.LONG.value
+          ret.longitudinalTuning.deprecated.kpBP = [0., 5., 35.]
+          ret.longitudinalTuning.deprecated.kpV = [0.8, 0.6, 0.4]
+          ret.longitudinalTuning.kiBP = [0., 35.]
+          ret.longitudinalTuning.kiV = [0.18, 0.12]
+          ret.deprecated.vEgoStopping = 0.5
+          ret.deprecated.vEgoStarting = 0.5
+          ret.stopAccel = -1.5
+          ret.deprecated.stoppingDecelRate = 0.8
+          ret.deprecated.startingState = True
     elif candidate in CUSW_CARS:
       ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.chryslerCusw)]
 

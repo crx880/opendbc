@@ -112,6 +112,12 @@ class CarControllerParams:
       self.STEER_DELTA_UP = 6
       self.STEER_DELTA_DOWN = 6
       self.STEER_MAX = 350  # EPS allows more, up to 350?
+      self.LONG_STEP = 2
+      self.ACCEL_MAX = 2.0
+      self.ACCEL_MIN = -3.5
+      self.TORQUE_MAX = 320.0
+      self.TORQUE_MIN = -50.0
+      self.NEUTRAL_DECEL = 3.994
     elif CP.carFingerprint in CUSW_CARS:
       self.STEER_STEP = 1  # 100 Hz
       self.STEER_DELTA_UP = 4
