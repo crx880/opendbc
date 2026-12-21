@@ -101,7 +101,7 @@ static const ChryslerAddrs *chrysler_get_addrs(void) {
 }
 
 static uint8_t chrysler_get_counter(const CANPacket_t *msg) {
-  return (uint8_t)(msg->data[6] >> 4);
+  return (uint8_t)((GET_LEN(msg) == 3U) ? (msg->data[1] >> 4) : (msg->data[6] >> 4));
 }
 
 static void chrysler_rx_hook(const CANPacket_t *msg) {
@@ -252,7 +252,7 @@ static safety_config chrysler_init(uint16_t param) {
     {.msg = {{CHRYSLER_RAM_DT_ECM_5, 0, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
     {.msg = {{CHRYSLER_RAM_DT_DAS_3, 2, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
     {.msg = {{CHRYSLER_RAM_DT_Center_Stack_2, 0, 8, 1U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true, .ignore_frequency_check = true}, { 0 }, { 0 }}},
-    {.msg = {{CHRYSLER_RAM_DT_CRUISE_BUTTONS, 0, 3, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{CHRYSLER_RAM_DT_CRUISE_BUTTONS, 0, 3, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
   };
 
   static const CanMsg CHRYSLER_RAM_DT_LONG_TX_MSGS[] = {

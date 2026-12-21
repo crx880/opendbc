@@ -1140,8 +1140,6 @@ class SafetyTest(SafetyTestBase):
               continue
             if attr.startswith('TestChryslerRamHD') and current_test.startswith('TestChryslerRamHD'):
               continue
-            if attr.startswith('TestChryslerRamDT') and current_test.startswith('TestChryslerRamDT'):
-              continue
             if attr.startswith('TestHyundaiCanfd') and current_test.startswith('TestHyundaiCanfd'):
               continue
             if {attr, current_test}.issubset({'TestHyundaiLongitudinalSafety', 'TestHyundaiLongitudinalSafetyCameraSCC', 'TestHyundaiSafetyFCEVLong'}):
@@ -1159,6 +1157,8 @@ class SafetyTest(SafetyTestBase):
               tx = list(filter(lambda m: m[0] not in [0x160, ], tx))
             if attr.startswith('TestHyundaiCanfdLFASteeringCCNC') and current_test.startswith('TestSubaruPreglobal'):
               tx = list(filter(lambda m: m[0] not in [0x161, ], tx))
+            if attr.startswith('TestChryslerRamDT') and current_test.startswith('TestChryslerRamDT'):
+              tx = list(filter(lambda m: m[0] not in [0xA6, 0xFA], tx))
 
             # the Mazda modes share the steering, HUD and button messages; the radar modes CRZ_CTRL too (the teardown's own,
             # the race's dash lead)
