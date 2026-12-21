@@ -266,7 +266,7 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
       {"ACC_ACTIVE": 1}, {"ACC_DECEL_REQ": 1}, {"ACC_DECEL": 3.0},
       {"ENGINE_TORQUE_REQUEST_MAX": 1}, {"ACC_STANDSTILL": 1}, {"ACC_GO": 1},
       {"ENGINE_TORQUE_REQUEST": 21.0}, {"ENGINE_TORQUE_REQUEST": -51.0},
-      {"GR_MAX_REQ": 1}, {"ACC_FAULTED": 1},
+      {"GR_MAX_REQ": 1}, {"ACC_FAULTED": 1}, {"DISABLE_FUEL_SHUTOFF": 1},
     ]
     for values in active:
       with self.subTest(values=values):
@@ -283,6 +283,7 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
     self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST=-51.0)))
     self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST=321.0)))
     self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST_MAX=1, ACC_DECEL_REQ=1)))
+    self.assertFalse(self._tx(self._das_3_msg(ENGINE_TORQUE_REQUEST_MAX=1, ACC_DECEL=-1.0)))
     self.assertFalse(self._tx(self._das_3_msg(GR_MAX_REQ=1)))
     self.assertFalse(self._tx(self._das_3_msg(ACC_FAULTED=1)))
 

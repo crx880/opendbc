@@ -115,6 +115,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
         acc_decel = CS.das_3_acc_decel
         collision_brk_prep = CS.das_3_collision_brk_prep
         acc_brk_prep = CS.das_3_acc_brk_prep
+        applied_accel = float(CS.das_3_acc_decel)
       elif not CC.longActive:
         self.brake_pre_drop = 0
         engine_torque_req = float(np.clip(CS.das_3_engine_torque_req, self.params.TORQUE_MIN, 20.0))
@@ -138,8 +139,9 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
         elif long_state == LongCtrlState.starting:
           self.brake_pre_drop = 0
           coast_torque = float(np.interp(CS.out.vEgo, [0.0, 15.0], [25.0, 100.0]))
-          engine_torque_req = float(np.clip(max(coast_torque, self.engine_torque_req_last + 8.0),
-                                            self.params.TORQUE_MIN, self.params.TORQUE_MAX))
+          engine_torque_req = float(np.clip(coast_torque,
+                                            self.engine_torque_req_last - 8.0,
+                                            self.engine_torque_req_last + 8.0))
           engine_torque_req_max = 1
           disable_fuel_shutoff = 1
           acc_decel_req = 0
@@ -167,7 +169,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
                                             self.engine_torque_req_last - 8.0,
                                             self.engine_torque_req_last + 8.0))
           engine_torque_req_max = 1
-          disable_fuel_shutoff = int(applied_accel > 0.0)
+          disable_fuel_shutoff = int(engine_torque_req > 0.0)
           acc_decel_req = 0
           acc_decel = self.params.NEUTRAL_DECEL
 

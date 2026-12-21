@@ -26,7 +26,7 @@
 #define CHRYSLER_RAM_DT_DAS_3            0x99U
 #define CHRYSLER_RAM_DT_DAS_6            0xFA
 #define CHRYSLER_RAM_DT_LKAS_COMMAND     0xA6
-#define CHRYSLER_RAM_DT_CRUISE_BUTTONS   0xB1
+#define CHRYSLER_RAM_DT_CRUISE_BUTTONS   0xB1U
 #define CHRYSLER_RAM_DT_CRUISE_BUTTONS_ALT  0x00U  // Placeholder, does not exist
 #define CHRYSLER_RAM_DT_LKAS_HEARTBIT    0x00  // Placeholder, does not exist
 #define CHRYSLER_RAM_DT_TRACTION_BUTTON  0x00  // Placeholder, does not exist
@@ -101,7 +101,8 @@ static const ChryslerAddrs *chrysler_get_addrs(void) {
 }
 
 static uint8_t chrysler_get_counter(const CANPacket_t *msg) {
-  return (uint8_t)((GET_LEN(msg) == 3U) ? (msg->data[1] >> 4) : (msg->data[6] >> 4));
+  // RAM DT cruise buttons is the only 3-byte RX-checked message; its COUNTER is at byte 1.
+  return (uint8_t)((msg->addr == CHRYSLER_RAM_DT_CRUISE_BUTTONS) ? (msg->data[1] >> 4) : (msg->data[6] >> 4));
 }
 
 static void chrysler_rx_hook(const CANPacket_t *msg) {
@@ -257,14 +258,14 @@ static bool chrysler_tx_hook(const CANPacket_t *msg) {
       const bool invalid = acc_active || (decel_req != 0U) || (decel_raw != DECEL_NEUTRAL_RAW) ||
                            etr_max || acc_standstill || acc_go ||
                            (etr_raw > ETR_IDLE_MAX_RAW) || (etr_raw < ETR_MIN_RAW) ||
-                           acc_brk_prep || (gr_max_req != 0U) || (acc_faulted != 0U);
+                           disable_fuel_shutoff || acc_brk_prep || (gr_max_req != 0U) || (acc_faulted != 0U);
       if (invalid) {
         tx = false;
       }
     } else {
       const bool invalid = (decel_raw < DECEL_MIN_RAW) || (decel_raw > DECEL_NEUTRAL_RAW) ||
                            (etr_raw < ETR_MIN_RAW) || (etr_raw > ETR_MAX_RAW) ||
-                           (etr_max && (decel_req != 0U)) ||
+                           (etr_max && ((decel_req != 0U) || (decel_raw < DECEL_NEUTRAL_RAW))) ||
                            acc_brk_prep || (gr_max_req != 0U) || (acc_faulted != 0U);
       if (invalid) {
         tx = false;
@@ -310,6 +311,7 @@ static safety_config chrysler_init(uint16_t param) {
     {CHRYSLER_RAM_DT_DAS_6, 0, 8, .check_relay = true},
   };
 
+  // Keep in sync with chrysler_ram_dt_rx_checks; the long config adds bus-0 CRUISE_BUTTONS.
   static const RxCheck chrysler_ram_dt_long_rx_checks[] = {
     {.msg = {{CHRYSLER_RAM_DT_EPS_2, 0, 8, 100U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},
     {.msg = {{CHRYSLER_RAM_DT_ESP_1, 0, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},

@@ -158,6 +158,37 @@ class TestRamDtLongitudinal(unittest.TestCase):
     sends = ci.apply(CC.as_reader(), structs.CarControlSP(), 0)[1]
     self.assertIn(0xB1, [addr for addr, _, _ in sends])
 
+  def test_icbm_still_sends_when_not_long(self):
+    ci = car_interface(alpha_long=False)
+    ci.CC.frame = 10
+    ci.CS.button_counter = 1
+    cc_sp = structs.CarControlSP()
+    cc_sp.intelligentCruiseButtonManagement.sendButton = structs.IntelligentCruiseButtonManagement.SendButtonState.increase
+    sends = ci.apply(structs.CarControl().as_reader(), cc_sp, 0)[1]
+    self.assertIn(0xB1, [addr for addr, _, _ in sends])
+
+  def test_starting_torque_rate_limit(self):
+    first = self._last(step_long(self.ci, long_state=LongCtrlState.starting))
+    second = self._last(step_long(self.ci, long_state=LongCtrlState.starting))
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 8.0, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 16.0, places=2)
+
+  def test_coast_fuel_shutoff_follows_torque_sign(self):
+    positive = self._last(step_long(self.ci, accel=0.0))
+    self.assertGreater(positive["ENGINE_TORQUE_REQUEST"], 0.0)
+    self.assertEqual(positive["DISABLE_FUEL_SHUTOFF"], 1)
+
+    neg_ci = car_interface(alpha_long=True)
+    negative = self._last(step_long(neg_ci, accel=-0.25))
+    self.assertLess(negative["ENGINE_TORQUE_REQUEST"], 0.0)
+    self.assertEqual(negative["DISABLE_FUEL_SHUTOFF"], 0)
+
+  def test_aeb_reports_factory_decel_in_actuators(self):
+    feed_long_can(self.ci, COLLISION_BRK_PREP=1, ACC_DECEL_REQ=1, ACC_DECEL=-2.0)
+    new_actuators, sends = self.ci.apply(cc_reader(accel=1.0), structs.CarControlSP(), 0)
+    self.assertAlmostEqual(new_actuators.accel, -2.0, places=2)
+    self.assertEqual(len(das_3_frames(sends)), 1)
+
   def test_odd_frame_persists_applied_accel(self):
     sends = step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0)
     das = self._last(sends)

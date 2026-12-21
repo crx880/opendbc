@@ -42,6 +42,12 @@ class TestRamDtCarState(unittest.TestCase):
     self.assertEqual(ret.cruiseState.standstill, ret.standstill)
     self.assertTrue(ret.standstill)
 
+  def test_long_standstill_override_is_isolated(self):
+    ci = interface(True)
+    ret = self._feed(ci, {"ACC_AVAILABLE": 1, "ACC_ACTIVE": 1, "ACC_STANDSTILL": 1}, speed=10.0)
+    self.assertFalse(ret.standstill)
+    self.assertFalse(ret.cruiseState.standstill)
+
   def test_stock_cruise_state_unchanged(self):
     ci = interface(False)
     ret = self._feed(ci, {"ACC_AVAILABLE": 1, "ACC_ACTIVE": 1}, speed=10.0)
