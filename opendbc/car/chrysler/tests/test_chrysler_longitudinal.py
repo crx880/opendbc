@@ -1,0 +1,113 @@
+import unittest
+
+from opendbc.car import structs
+from opendbc.car.chrysler.tests.conftest import (
+  LongCtrlState, car_interface, das_3_frames, parse_frame, step_long,
+)
+
+
+class TestRamDtLongitudinal(unittest.TestCase):
+  def setUp(self):
+    self.ci = car_interface(alpha_long=True)
+
+  def _last(self, sends):
+    frames = das_3_frames(sends)
+    self.assertEqual(len(frames), 1)
+    return parse_frame(frames[-1])
+
+  def test_disengaged_mirrors_torque_and_is_inactive(self):
+    sends = step_long(self.ci, long_active=False, ENGINE_TORQUE_REQUEST=12.5)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_ACTIVE"], 0)
+    self.assertEqual(das["ACC_AVAILABLE"], 1)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 12.5, places=2)
+    self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
+    self.assertEqual(das["ACC_DECEL_REQ"], 0)
+    self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
+    self.assertEqual(das["ACC_STANDSTILL"], 0)
+    self.assertEqual(das["ACC_GO"], 0)
+
+  def test_disengaged_torque_is_clipped(self):
+    sends = step_long(self.ci, long_active=False, ENGINE_TORQUE_REQUEST=290.25)
+    das = self._last(sends)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 20.0, places=2)
+    sends = step_long(self.ci, long_active=False, ENGINE_TORQUE_REQUEST=-38.5)
+    das = self._last(sends)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], -38.5, places=2)
+
+  def test_engaged_gas_sets_torque_and_fuel_shutoff(self):
+    sends = step_long(self.ci, accel=1.0, long_active=True)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_ACTIVE"], 1)
+    self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertEqual(das["ACC_DECEL_REQ"], 0)
+    self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
+    self.assertGreater(das["ENGINE_TORQUE_REQUEST"], 0.0)
+
+  def test_brake_has_two_frame_torque_max_pre_drop(self):
+    first = self._last(step_long(self.ci, accel=-1.0))
+    second = self._last(step_long(self.ci, accel=-1.0))
+    third = self._last(step_long(self.ci, accel=-1.0))
+    for das in (first, second):
+      self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+      self.assertEqual(das["ACC_DECEL_REQ"], 0)
+      self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
+    self.assertEqual(third["ENGINE_TORQUE_REQUEST_MAX"], 0)
+    self.assertEqual(third["ACC_DECEL_REQ"], 1)
+    self.assertAlmostEqual(third["ACC_DECEL"], -1.0, places=2)
+    self.assertEqual(third["DISABLE_FUEL_SHUTOFF"], 0)
+    self.assertLess(third["ENGINE_TORQUE_REQUEST"], 0.0)
+
+  def test_standstill_hold(self):
+    sends = step_long(self.ci, long_state=LongCtrlState.stopping, ENGINE_TORQUE_REQUEST=0.0)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_STANDSTILL"], 0)
+
+    sends = step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_STANDSTILL"], 1)
+    self.assertEqual(das["ACC_GO"], 0)
+    self.assertEqual(das["ACC_DECEL_REQ"], 1)
+    self.assertAlmostEqual(das["ACC_DECEL"], -1.5, places=2)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], -30.0, places=2)
+
+  def test_starting_from_standstill(self):
+    sends = step_long(self.ci, long_state=LongCtrlState.starting)
+    das = self._last(sends)
+    self.assertEqual(das["ACC_STANDSTILL"], 0)
+    self.assertEqual(das["ACC_GO"], 1)
+    self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertEqual(das["ACC_DECEL_REQ"], 0)
+    self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
+
+  def test_factory_aeb_passthrough(self):
+    sends = step_long(self.ci, accel=1.0, COLLISION_BRK_PREP=1, ACC_DECEL_REQ=1, ACC_DECEL=-2.0)
+    das = self._last(sends)
+    self.assertEqual(das["COLLISION_BRK_PREP"], 1)
+    self.assertEqual(das["ACC_DECEL_REQ"], 1)
+    self.assertAlmostEqual(das["ACC_DECEL"], -2.0, places=2)
+    self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
+
+  def test_no_stock_buttons_or_icbm_when_long(self):
+    CC = structs.CarControl()
+    CC.cruiseControl.cancel = True
+    sends = self.ci.apply(CC.as_reader(), structs.CarControlSP(), 0)[1]
+    self.assertNotIn(0xB1, [addr for addr, _, _ in sends])
+
+  def test_torque_stays_in_bounds(self):
+    for _ in range(60):
+      sends = step_long(self.ci, accel=2.0)
+    das = self._last(sends)
+    self.assertLessEqual(das["ENGINE_TORQUE_REQUEST"], 320.0)
+    for _ in range(60):
+      sends = step_long(self.ci, accel=-3.5)
+    das = self._last(sends)
+    self.assertGreaterEqual(das["ENGINE_TORQUE_REQUEST"], -50.0)
+
+
+if __name__ == "__main__":
+  unittest.main()

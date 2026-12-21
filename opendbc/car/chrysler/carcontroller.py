@@ -1,5 +1,7 @@
+import numpy as np
+
 from opendbc.can import CANPacker
-from opendbc.car import Bus, DT_CTRL
+from opendbc.car import Bus, DT_CTRL, structs
 from opendbc.car.lateral import apply_meas_steer_torque_limits
 from opendbc.car.chrysler import chryslercan
 from opendbc.car.chrysler.values import CUSW_CARS, RAM_CARS, CarControllerParams, ChryslerFlags, RAM_DT
@@ -9,6 +11,8 @@ from opendbc.sunnypilot.car.chrysler.carcontroller_ext import CarControllerExt
 from opendbc.sunnypilot.car.chrysler.icbm import IntelligentCruiseButtonManagementInterface
 from opendbc.sunnypilot.car.chrysler.mads import MadsCarController
 from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerFlagsSP
+
+LongCtrlState = structs.CarControl.Actuators.LongControlState
 
 
 class CarController(CarControllerBase, MadsCarController, CarControllerExt, IntelligentCruiseButtonManagementInterface):
@@ -26,15 +30,18 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
 
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.params = CarControllerParams(CP)
+    self.engine_torque_req_last = 0.0
+    self.brake_pre_drop = 0
 
   def update(self, CC, CC_SP, CS, now_nanos):
     MadsCarController.update_mads(self, CC, CC_SP, CS)
     can_sends = []
+    applied_accel = float(CC.actuators.accel)
 
     lkas_active = CC.latActive and self.lkas_control_bit_prev
 
     # cruise buttons
-    if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
+    if not self.CP.openpilotLongitudinalControl and (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
       # ACC cancellation
@@ -89,15 +96,98 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
 
       can_sends.append(chryslercan.create_lkas_command(self.packer, self.CP, int(apply_torque), lkas_control_bit))
 
+    if self.CP.openpilotLongitudinalControl and self.frame % self.params.LONG_STEP == 0:
+      aeb_passthrough = CS.das_3_collision_brk_prep == 1 or CS.das_3_acc_decel_req > 1
+      applied_accel = float(np.clip(CC.actuators.accel, self.params.ACCEL_MIN, self.params.ACCEL_MAX))
+      active = 0
+      standstill = 0
+      go = 0
+      collision_brk_prep = 0
+      acc_brk_prep = 0
+
+      if aeb_passthrough:
+        self.brake_pre_drop = 0
+        engine_torque_req = float(np.clip(CS.das_3_engine_torque_req, self.params.TORQUE_MIN, 20.0))
+        engine_torque_req_max = 0
+        disable_fuel_shutoff = 0
+        acc_decel_req = CS.das_3_acc_decel_req
+        acc_decel = CS.das_3_acc_decel
+        collision_brk_prep = CS.das_3_collision_brk_prep
+      elif not CC.longActive:
+        self.brake_pre_drop = 0
+        engine_torque_req = float(np.clip(CS.das_3_engine_torque_req, self.params.TORQUE_MIN, 20.0))
+        engine_torque_req_max = 0
+        disable_fuel_shutoff = 0
+        acc_decel_req = 0
+        acc_decel = self.params.NEUTRAL_DECEL
+      else:
+        active = 1
+        long_state = CC.actuators.longControlState
+
+        if long_state == LongCtrlState.stopping and CS.out.standstill:
+          self.brake_pre_drop = 0
+          engine_torque_req = -30.0
+          engine_torque_req_max = 0
+          disable_fuel_shutoff = 0
+          acc_decel_req = 1
+          acc_decel = -1.5
+          standstill = 1
+          applied_accel = -1.5
+        elif long_state == LongCtrlState.starting:
+          self.brake_pre_drop = 0
+          coast_torque = float(np.interp(CS.out.vEgo, [0.0, 15.0], [25.0, 100.0]))
+          engine_torque_req = float(np.clip(max(coast_torque, self.engine_torque_req_last + 8.0),
+                                            self.params.TORQUE_MIN, self.params.TORQUE_MAX))
+          engine_torque_req_max = 1
+          disable_fuel_shutoff = 1
+          acc_decel_req = 0
+          acc_decel = self.params.NEUTRAL_DECEL
+          go = 1
+          applied_accel = 0.0
+        elif applied_accel < -0.25:
+          engine_torque_req_max = 0
+          disable_fuel_shutoff = 0
+          engine_torque_req = float(np.clip(-25.0 - 11.0 * min(1.0, (-applied_accel - 0.25) / 3.25),
+                                            self.params.TORQUE_MIN, -25.0))
+          if self.brake_pre_drop < 2:
+            self.brake_pre_drop += 1
+            acc_decel_req = 0
+            acc_decel = self.params.NEUTRAL_DECEL
+          else:
+            acc_decel_req = 1
+            acc_decel = applied_accel
+        else:
+          self.brake_pre_drop = 0
+          coast_torque = float(np.interp(CS.out.vEgo, [0.0, 15.0], [25.0, 100.0]))
+          desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, 280.0]))
+          desired_torque = min(desired_torque, self.params.TORQUE_MAX)
+          engine_torque_req = float(np.clip(desired_torque,
+                                            self.engine_torque_req_last - 8.0,
+                                            self.engine_torque_req_last + 8.0))
+          engine_torque_req_max = 1
+          disable_fuel_shutoff = int(applied_accel > 0.0)
+          acc_decel_req = 0
+          acc_decel = self.params.NEUTRAL_DECEL
+
+      engine_torque_req = float(np.clip(engine_torque_req, self.params.TORQUE_MIN, self.params.TORQUE_MAX))
+      self.engine_torque_req_last = engine_torque_req
+
+      can_sends.append(chryslercan.create_das_3(
+        self.packer, active, int(CS.out.cruiseState.available), engine_torque_req,
+        engine_torque_req_max, disable_fuel_shutoff, acc_decel_req, acc_decel,
+        standstill, go, collision_brk_prep, acc_brk_prep))
+
     if self.frame % 10 == 0 and self.CP.carFingerprint not in (RAM_CARS | CUSW_CARS):
       can_sends.append(MadsCarController.create_lkas_heartbit(self.packer, CS.lkas_heartbit, self.mads))
 
     # Intelligent Cruise Button Management
-    can_sends.extend(IntelligentCruiseButtonManagementInterface.update_icbm(self, CS, CC_SP, self.packer, self.frame, self.last_button_frame))
+    if not self.CP.openpilotLongitudinalControl:
+      can_sends.extend(IntelligentCruiseButtonManagementInterface.update_icbm(self, CS, CC_SP, self.packer, self.frame, self.last_button_frame))
 
     self.frame += 1
 
     new_actuators = CC.actuators.as_builder()
+    new_actuators.accel = applied_accel
     new_actuators.torque = self.apply_torque_last / self.params.STEER_MAX
     new_actuators.torqueOutputCan = self.apply_torque_last
 
