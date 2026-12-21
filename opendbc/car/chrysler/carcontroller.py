@@ -14,6 +14,13 @@ from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerFlagsSP
 
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 
+LONG_TORQUE_RATE_NM = 4.0
+COAST_TORQUE_BP = [0.0, 5.0, 10.0, 15.0]
+COAST_TORQUE_V = [10.0, 15.0, 20.0, 30.0]
+BRAKE_ENTER_ACCEL = -0.30
+BRAKE_EXIT_ACCEL = -0.15
+FUEL_SHUTOFF_NM = 2.0
+
 
 class CarController(CarControllerBase, MadsCarController, CarControllerExt, IntelligentCruiseButtonManagementInterface):
   def __init__(self, dbc_names, CP, CP_SP):
@@ -33,6 +40,7 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
     self.engine_torque_req_last = 0.0
     self.brake_pre_drop = 0
     self.long_applied_accel = 0.0
+    self.in_braking_mode = False
 
   def update(self, CC, CC_SP, CS, now_nanos):
     MadsCarController.update_mads(self, CC, CC_SP, CS)
@@ -108,9 +116,8 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
 
       if aeb_passthrough:
         self.brake_pre_drop = 0
+        self.in_braking_mode = False
         engine_torque_req = float(np.clip(CS.das_3_engine_torque_req, self.params.TORQUE_MIN, 20.0))
-        engine_torque_req_max = 0
-        disable_fuel_shutoff = 0
         acc_decel_req = CS.das_3_acc_decel_req
         acc_decel = CS.das_3_acc_decel
         collision_brk_prep = CS.das_3_collision_brk_prep
@@ -118,9 +125,8 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
         applied_accel = float(CS.das_3_acc_decel)
       elif not CC.longActive:
         self.brake_pre_drop = 0
+        self.in_braking_mode = False
         engine_torque_req = float(np.clip(CS.das_3_engine_torque_req, self.params.TORQUE_MIN, 20.0))
-        engine_torque_req_max = 0
-        disable_fuel_shutoff = 0
         acc_decel_req = 0
         acc_decel = self.params.NEUTRAL_DECEL
       else:
@@ -129,51 +135,57 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
 
         if long_state == LongCtrlState.stopping and CS.out.standstill:
           self.brake_pre_drop = 0
+          self.in_braking_mode = False
           engine_torque_req = -30.0
-          engine_torque_req_max = 0
-          disable_fuel_shutoff = 0
           acc_decel_req = 1
           acc_decel = -1.5
           standstill = 1
           applied_accel = -1.5
         elif long_state == LongCtrlState.starting:
           self.brake_pre_drop = 0
-          coast_torque = float(np.interp(CS.out.vEgo, [0.0, 15.0], [25.0, 100.0]))
+          self.in_braking_mode = False
+          coast_torque = float(np.interp(CS.out.vEgo, COAST_TORQUE_BP, COAST_TORQUE_V))
           engine_torque_req = float(np.clip(coast_torque,
-                                            self.engine_torque_req_last - 8.0,
-                                            self.engine_torque_req_last + 8.0))
-          engine_torque_req_max = 1
-          disable_fuel_shutoff = 1
+                                            self.engine_torque_req_last - LONG_TORQUE_RATE_NM,
+                                            self.engine_torque_req_last + LONG_TORQUE_RATE_NM))
           acc_decel_req = 0
           acc_decel = self.params.NEUTRAL_DECEL
           go = 1
           applied_accel = 0.0
-        elif applied_accel < -0.25:
-          engine_torque_req_max = 0
-          disable_fuel_shutoff = 0
-          engine_torque_req = float(np.clip(-25.0 - 11.0 * min(1.0, (-applied_accel - 0.25) / 3.25),
-                                            self.params.TORQUE_MIN, -25.0))
-          if self.brake_pre_drop < 2:
-            self.brake_pre_drop += 1
+        else:
+          if self.in_braking_mode:
+            if applied_accel > BRAKE_EXIT_ACCEL:
+              self.in_braking_mode = False
+          elif applied_accel < BRAKE_ENTER_ACCEL:
+            self.in_braking_mode = True
+
+          if self.in_braking_mode:
+            desired_torque = float(np.clip(-25.0 - 11.0 * min(1.0, (-applied_accel - 0.25) / 3.25),
+                                           self.params.TORQUE_MIN, -25.0))
+            engine_torque_req = float(np.clip(desired_torque,
+                                              self.engine_torque_req_last - LONG_TORQUE_RATE_NM,
+                                              self.engine_torque_req_last + LONG_TORQUE_RATE_NM))
+            if self.brake_pre_drop < 2:
+              self.brake_pre_drop += 1
+              acc_decel_req = 0
+              acc_decel = self.params.NEUTRAL_DECEL
+            else:
+              acc_decel_req = 1
+              acc_decel = applied_accel
+          else:
+            self.brake_pre_drop = 0
+            coast_torque = float(np.interp(CS.out.vEgo, COAST_TORQUE_BP, COAST_TORQUE_V))
+            desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, 280.0]))
+            desired_torque = min(desired_torque, self.params.TORQUE_MAX)
+            engine_torque_req = float(np.clip(desired_torque,
+                                              self.engine_torque_req_last - LONG_TORQUE_RATE_NM,
+                                              self.engine_torque_req_last + LONG_TORQUE_RATE_NM))
             acc_decel_req = 0
             acc_decel = self.params.NEUTRAL_DECEL
-          else:
-            acc_decel_req = 1
-            acc_decel = applied_accel
-        else:
-          self.brake_pre_drop = 0
-          coast_torque = float(np.interp(CS.out.vEgo, [0.0, 15.0], [25.0, 100.0]))
-          desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, 280.0]))
-          desired_torque = min(desired_torque, self.params.TORQUE_MAX)
-          engine_torque_req = float(np.clip(desired_torque,
-                                            self.engine_torque_req_last - 8.0,
-                                            self.engine_torque_req_last + 8.0))
-          engine_torque_req_max = 1
-          disable_fuel_shutoff = int(engine_torque_req > 0.0)
-          acc_decel_req = 0
-          acc_decel = self.params.NEUTRAL_DECEL
 
       engine_torque_req = float(np.clip(engine_torque_req, self.params.TORQUE_MIN, self.params.TORQUE_MAX))
+      engine_torque_req_max = int(active == 1 and acc_decel_req == 0)
+      disable_fuel_shutoff = int(engine_torque_req > FUEL_SHUTOFF_NM) if active == 1 else 0
       self.engine_torque_req_last = engine_torque_req
       self.long_applied_accel = applied_accel
 

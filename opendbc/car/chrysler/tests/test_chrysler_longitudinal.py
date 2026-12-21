@@ -37,23 +37,26 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], -38.5, places=2)
 
   def test_engaged_gas_sets_torque_and_fuel_shutoff(self):
-    sends = step_long(self.ci, accel=1.0, long_active=True)
-    das = self._last(sends)
+    first = self._last(step_long(self.ci, accel=1.0, long_active=True))
+    das = self._last(step_long(self.ci, accel=1.0, long_active=True))
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
     self.assertEqual(das["ACC_ACTIVE"], 1)
     self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
     self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 1)
     self.assertEqual(das["ACC_DECEL_REQ"], 0)
     self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
-    self.assertGreater(das["ENGINE_TORQUE_REQUEST"], 0.0)
+    self.assertGreater(das["ENGINE_TORQUE_REQUEST"], 5.0)
 
   def test_brake_has_two_frame_torque_max_pre_drop(self):
     first = self._last(step_long(self.ci, accel=-1.0))
     second = self._last(step_long(self.ci, accel=-1.0))
     third = self._last(step_long(self.ci, accel=-1.0))
     for das in (first, second):
-      self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 0)
+      self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
       self.assertEqual(das["ACC_DECEL_REQ"], 0)
       self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
+      self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
     self.assertEqual(third["ENGINE_TORQUE_REQUEST_MAX"], 0)
     self.assertEqual(third["ACC_DECEL_REQ"], 1)
     self.assertAlmostEqual(third["ACC_DECEL"], -1.0, places=2)
@@ -80,6 +83,7 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(das["ACC_GO"], 1)
     self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
     self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
     self.assertEqual(das["ACC_DECEL_REQ"], 0)
     self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
 
@@ -170,18 +174,77 @@ class TestRamDtLongitudinal(unittest.TestCase):
   def test_starting_torque_rate_limit(self):
     first = self._last(step_long(self.ci, long_state=LongCtrlState.starting))
     second = self._last(step_long(self.ci, long_state=LongCtrlState.starting))
-    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 8.0, places=2)
-    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 16.0, places=2)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 8.0, places=2)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertEqual(second["DISABLE_FUEL_SHUTOFF"], 1)
+
+  def test_engagement_torque_ramp(self):
+    disengaged = self._last(step_long(self.ci, long_active=False, ENGINE_TORQUE_REQUEST=0.0))
+    self.assertAlmostEqual(disengaged["ENGINE_TORQUE_REQUEST"], 0.0, places=2)
+    first = self._last(step_long(self.ci, accel=1.0, long_active=True))
+    second = self._last(step_long(self.ci, accel=1.0, long_active=True))
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 8.0, places=2)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertEqual(second["DISABLE_FUEL_SHUTOFF"], 1)
 
   def test_coast_fuel_shutoff_follows_torque_sign(self):
+    first = self._last(step_long(self.ci, accel=0.0))
     positive = self._last(step_long(self.ci, accel=0.0))
-    self.assertGreater(positive["ENGINE_TORQUE_REQUEST"], 0.0)
+    self.assertGreater(first["ENGINE_TORQUE_REQUEST"], 0.0)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertGreater(positive["ENGINE_TORQUE_REQUEST"], 5.0)
     self.assertEqual(positive["DISABLE_FUEL_SHUTOFF"], 1)
 
     neg_ci = car_interface(alpha_long=True)
     negative = self._last(step_long(neg_ci, accel=-0.25))
     self.assertLess(negative["ENGINE_TORQUE_REQUEST"], 0.0)
     self.assertEqual(negative["DISABLE_FUEL_SHUTOFF"], 0)
+
+  def test_fuel_shutoff_and_etr_max_gating(self):
+    low = self._last(step_long(self.ci, accel=-0.12))
+    self.assertGreater(low["ENGINE_TORQUE_REQUEST"], 0.0)
+    self.assertLessEqual(low["ENGINE_TORQUE_REQUEST"], 2.0)
+    self.assertEqual(low["DISABLE_FUEL_SHUTOFF"], 0)
+    self.assertEqual(low["ENGINE_TORQUE_REQUEST_MAX"], 1)
+
+    high = self._last(step_long(self.ci, accel=-0.10))
+    self.assertGreater(high["ENGINE_TORQUE_REQUEST"], 2.0)
+    self.assertEqual(high["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertEqual(high["ENGINE_TORQUE_REQUEST_MAX"], 1)
+
+  def test_brake_mode_hysteresis(self):
+    between = self._last(step_long(self.ci, accel=-0.25))
+    self.assertFalse(self.ci.CC.in_braking_mode)
+    self.assertEqual(between["ACC_DECEL_REQ"], 0)
+
+    for _ in range(3):
+      braking = self._last(step_long(self.ci, accel=-1.0))
+    self.assertTrue(self.ci.CC.in_braking_mode)
+    self.assertEqual(braking["ACC_DECEL_REQ"], 1)
+
+    braking = self._last(step_long(self.ci, accel=-0.20))
+    self.assertTrue(self.ci.CC.in_braking_mode)
+    self.assertEqual(braking["ACC_DECEL_REQ"], 1)
+
+    torque = self._last(step_long(self.ci, accel=-0.10))
+    self.assertFalse(self.ci.CC.in_braking_mode)
+    self.assertEqual(torque["ACC_DECEL_REQ"], 0)
+
+    torque = self._last(step_long(self.ci, accel=-0.20))
+    self.assertFalse(self.ci.CC.in_braking_mode)
+    self.assertEqual(torque["ACC_DECEL_REQ"], 0)
+
+  def test_brake_torque_rate_limit_from_positive(self):
+    for _ in range(5):
+      self._last(step_long(self.ci, accel=2.0))
+    first = self._last(step_long(self.ci, accel=-1.0))
+    second = self._last(step_long(self.ci, accel=-1.0))
+    self.assertTrue(self.ci.CC.in_braking_mode)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 16.0, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 12.0, places=2)
+    self.assertLessEqual(first["ENGINE_TORQUE_REQUEST"] - second["ENGINE_TORQUE_REQUEST"], 4.0 + 1e-6)
 
   def test_aeb_reports_factory_decel_in_actuators(self):
     feed_long_can(self.ci, COLLISION_BRK_PREP=1, ACC_DECEL_REQ=1, ACC_DECEL=-2.0)
