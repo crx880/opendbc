@@ -23,7 +23,7 @@
 #define CHRYSLER_RAM_DT_ESP_1            0x83
 #define CHRYSLER_RAM_DT_ESP_8            0x79
 #define CHRYSLER_RAM_DT_ECM_5            0x9D
-#define CHRYSLER_RAM_DT_DAS_3            0x99
+#define CHRYSLER_RAM_DT_DAS_3            0x99U
 #define CHRYSLER_RAM_DT_DAS_6            0xFA
 #define CHRYSLER_RAM_DT_LKAS_COMMAND     0xA6
 #define CHRYSLER_RAM_DT_CRUISE_BUTTONS   0xB1
@@ -114,9 +114,27 @@ static void chrysler_rx_hook(const CANPacket_t *msg) {
   // enter controls on rising edge of ACC, exit controls on ACC off
   const unsigned int das_3_bus = (safety_setup.chrysler_platform == CHRYSLER_PACIFICA) ? 0U : 2U;
   if (msg_matches(msg, chrysler_get_addrs()->DAS_3, das_3_bus)) {
-    bool cruise_engaged = GET_BIT(msg, 21U);
-    pcm_cruise_check(cruise_engaged);
+    const bool cruise_engaged = GET_BIT(msg, 21U);
+    if (!safety_setup.chrysler_long) {
+      pcm_cruise_check(cruise_engaged);
+    }
     safety.acc_main_on = GET_BIT(msg, 20U);
+  }
+
+  if (safety_setup.chrysler_long && msg_matches(msg, CHRYSLER_RAM_DT_CRUISE_BUTTONS, 0U)) {
+    const bool cancel = GET_BIT(msg, 0U);
+    const bool accel = GET_BIT(msg, 2U);
+    const bool decel = GET_BIT(msg, 3U);
+    const bool resume = GET_BIT(msg, 4U);
+    const bool set_or_resume = accel || decel || resume;
+
+    if (cancel) {
+      exit_controls();
+    }
+    if (set_or_resume && (safety.cruise_button_prev == 0U) && safety.acc_main_on && !safety.brake_pressed) {
+      enter_controls();
+    }
+    safety.cruise_button_prev = set_or_resume ? 1U : 0U;
   }
 
   // TODO: use the same message for both
@@ -204,6 +222,41 @@ static bool chrysler_tx_hook(const CANPacket_t *msg) {
     const bool allowed = is_cancel || ((is_resume || is_accel || is_decel) && safety.controls_allowed);
     if (!allowed) {
       tx = false;
+    }
+  }
+
+  if (safety_setup.chrysler_long && (msg->addr == CHRYSLER_RAM_DT_DAS_3)) {
+    const uint16_t DECEL_MIN_RAW = 2559U;
+    const uint16_t DECEL_NEUTRAL_RAW = 0x0FFDU;
+    const uint16_t ETR_MIN_RAW = 1800U;
+    const uint16_t ETR_MAX_RAW = 3280U;
+    const uint16_t ETR_IDLE_MAX_RAW = 2080U;
+
+    const uint16_t etr_raw = (uint16_t)(((msg->data[0] & 0x1FU) << 8) | msg->data[1]);
+    const bool etr_max = GET_BIT(msg, 7U);
+    const bool acc_go = GET_BIT(msg, 6U);
+    const bool acc_standstill = GET_BIT(msg, 5U);
+    const bool acc_active = GET_BIT(msg, 21U);
+    const uint16_t decel_raw = (uint16_t)(((msg->data[2] & 0x0FU) << 8) | msg->data[3]);
+    const uint8_t decel_req = (uint8_t)((msg->data[4] >> 4) & 0x07U);
+    const bool aeb_passthrough = GET_BIT(msg, 48U) || (decel_req > 1U);
+
+    if (aeb_passthrough) {
+      // Factory AEB passthrough: never block.
+    } else if (!get_longitudinal_allowed()) {
+      const bool invalid = acc_active || (decel_req != 0U) || (decel_raw != DECEL_NEUTRAL_RAW) ||
+                           etr_max || acc_standstill || acc_go ||
+                           (etr_raw > ETR_IDLE_MAX_RAW) || (etr_raw < ETR_MIN_RAW);
+      if (invalid) {
+        tx = false;
+      }
+    } else {
+      const bool invalid = (decel_raw < DECEL_MIN_RAW) || (decel_raw > DECEL_NEUTRAL_RAW) ||
+                           (etr_raw < ETR_MIN_RAW) || (etr_raw > ETR_MAX_RAW) ||
+                           (etr_max && (decel_req != 0U));
+      if (invalid) {
+        tx = false;
+      }
     }
   }
 
