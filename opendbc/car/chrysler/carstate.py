@@ -1,6 +1,6 @@
 from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs
-from opendbc.car.chrysler.values import CUSW_CARS, DBC, STEER_THRESHOLD, RAM_CARS, ChryslerFlags
+from opendbc.car.chrysler.values import CUSW_CARS, DBC, STEER_THRESHOLD, RAM_CARS, RAM_DT, ChryslerFlags
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
 
@@ -80,12 +80,22 @@ class CarState(CarStateBase, MadsCarState, CarStateExt):
     # cruise state
     cp_cruise = cp_cam if self.CP.carFingerprint in RAM_CARS else cp
 
+    if self.CP.carFingerprint in RAM_DT:
+      self.das_3_engine_torque_req = cp_cruise.vl["DAS_3"]["ENGINE_TORQUE_REQUEST"]
+      self.das_3_collision_brk_prep = cp_cruise.vl["DAS_3"]["COLLISION_BRK_PREP"]
+      self.das_3_acc_decel_req = cp_cruise.vl["DAS_3"]["ACC_DECEL_REQ"]
+      self.das_3_acc_decel = cp_cruise.vl["DAS_3"]["ACC_DECEL"]
+
     ret.cruiseState.available = cp_cruise.vl["DAS_3"]["ACC_AVAILABLE"] == 1
     ret.cruiseState.enabled = cp_cruise.vl["DAS_3"]["ACC_ACTIVE"] == 1
     ret.cruiseState.speed = cp_cruise.vl["DAS_4"]["ACC_SET_SPEED_KPH"] * CV.KPH_TO_MS
     ret.cruiseState.nonAdaptive = cp_cruise.vl["DAS_4"]["ACC_STATE"] in (1, 2)  # 1 NormalCCOn and 2 NormalCCSet
     ret.cruiseState.standstill = cp_cruise.vl["DAS_3"]["ACC_STANDSTILL"] == 1
     ret.accFaulted = cp_cruise.vl["DAS_3"]["ACC_FAULTED"] != 0
+
+    if self.CP.openpilotLongitudinalControl:
+      ret.cruiseState.enabled = False
+      ret.cruiseState.standstill = ret.standstill
 
     if self.CP.carFingerprint in RAM_CARS:
       # Auto High Beam isn't Located in this message on chrysler or jeep currently located in 729 message
