@@ -37,7 +37,10 @@ def das_3_frames(sends):
 
 
 def feed_long_can(ci, speed=20.0, **das_3_overrides):
-  packer = CANPacker(DBC_NAME)
+  packer = getattr(ci, "_test_can_packer", None)
+  if packer is None:
+    packer = CANPacker(DBC_NAME)
+    ci._test_can_packer = packer
   values = {
     "ENGINE_TORQUE_REQUEST": 12.5, "ACC_AVAILABLE": 1, "ACC_ACTIVE": 0,
     "COLLISION_BRK_PREP": 0, "ACC_DECEL_REQ": 0, "ACC_DECEL": 3.994,

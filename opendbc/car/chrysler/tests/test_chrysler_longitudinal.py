@@ -1,6 +1,7 @@
 import unittest
 
 from opendbc.car import structs
+from opendbc.car.chrysler.carcontroller import COAST_TORQUE_V
 from opendbc.car.chrysler.tests.conftest import (
   LongCtrlState, car_interface, cc_reader, das_3_frames, feed_long_can, parse_frame, step_long,
 )
@@ -75,6 +76,28 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(das["ACC_DECEL_REQ"], 1)
     self.assertAlmostEqual(das["ACC_DECEL"], -1.5, places=2)
     self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], -30.0, places=2)
+
+  def test_standstill_resume_transitions_to_starting_and_ramps(self):
+    hold = self._last(step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0))
+    self.assertEqual(hold["ACC_STANDSTILL"], 1)
+    self.assertEqual(hold["ACC_DECEL_REQ"], 1)
+    self.assertAlmostEqual(hold["ENGINE_TORQUE_REQUEST"], -30.0, places=2)
+
+    prev = hold["ENGINE_TORQUE_REQUEST"]
+    reached_above_coast = False
+    for step in range(20):
+      speed = 0.0 if step < 5 else 20.0
+      das = self._last(step_long(self.ci, accel=0.7, long_state=LongCtrlState.starting, speed=speed))
+      self.assertEqual(das["ACC_STANDSTILL"], 0)
+      self.assertEqual(das["ACC_GO"], 1)
+      self.assertEqual(das["ACC_DECEL_REQ"], 0)
+      self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
+      torque = das["ENGINE_TORQUE_REQUEST"]
+      self.assertLessEqual(abs(torque - prev), 4.0 + 1e-6)
+      prev = torque
+      if torque > COAST_TORQUE_V[0]:
+        reached_above_coast = True
+    self.assertTrue(reached_above_coast)
 
   def test_starting_from_standstill(self):
     sends = step_long(self.ci, long_state=LongCtrlState.starting)
