@@ -15,8 +15,11 @@ from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerFlagsSP
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 
 LONG_TORQUE_RATE_NM = 4.0
-COAST_TORQUE_BP = [0.0, 5.0, 10.0, 15.0]
-COAST_TORQUE_V = [10.0, 15.0, 20.0, 30.0]
+# 0-5 m/s stays conservative (creep/accel median is noisy). The 5-10 m/s bin (57.8 Nm lower-gear load)
+# is intentionally smoothed instead of fitted so the city table stays monotonic without an aggressive jump.
+# Anchors below are steady-state DAS_3 medians at the centers of the 10-15 (37.2), 15-20 (79.8), and 20-26 (102.9) m/s bins.
+COAST_TORQUE_BP = [0.0, 5.0, 12.5, 17.5, 23.0, 26.0]
+COAST_TORQUE_V = [10.0, 15.0, 37.0, 83.0, 103.0, 103.0]
 BRAKE_ENTER_ACCEL = -0.30
 BRAKE_EXIT_ACCEL = -0.15
 FUEL_SHUTOFF_NM = 2.0

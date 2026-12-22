@@ -47,6 +47,7 @@ legend = ["LAT_ACCEL_FACTOR", "MAX_LAT_ACCEL_MEASURED", "FRICTION"]
 "COMMA_BODY" = [nan, 1000, nan]
 
 # Totally new cars
+# RAM 1500 candidate sweep inside STEER_MAX=350: LAF 1.85/2.0/2.15, MAX_LAT_ACCEL 1.8/2.0/2.2, FRICTION 0.05/0.08/0.12
 "RAM_1500_5TH_GEN" = [2.0, 2.0, 0.05]
 "RAM_HD_5TH_GEN" = [1.4, 1.4, 0.05]
 "SUBARU_OUTBACK" = [2.0, 1.5, 0.2]

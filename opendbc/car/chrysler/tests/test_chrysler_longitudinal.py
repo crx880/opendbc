@@ -1,7 +1,9 @@
 import unittest
 
+import numpy as np
+
 from opendbc.car import structs
-from opendbc.car.chrysler.carcontroller import COAST_TORQUE_V
+from opendbc.car.chrysler.carcontroller import COAST_TORQUE_BP, COAST_TORQUE_V
 from opendbc.car.chrysler.tests.conftest import (
   LongCtrlState, car_interface, cc_reader, das_3_frames, feed_long_can, parse_frame, step_long,
 )
@@ -76,6 +78,24 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(das["ACC_DECEL_REQ"], 1)
     self.assertAlmostEqual(das["ACC_DECEL"], -1.5, places=2)
     self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], -30.0, places=2)
+
+  def test_coast_torque_curve_is_monotonic_and_anchored(self):
+    self.assertEqual(len(COAST_TORQUE_BP), len(COAST_TORQUE_V))
+    self.assertTrue(all(b > a for a, b in zip(COAST_TORQUE_BP, COAST_TORQUE_BP[1:], strict=False)))
+    self.assertTrue(all(b >= a for a, b in zip(COAST_TORQUE_V, COAST_TORQUE_V[1:], strict=False)))
+    self.assertAlmostEqual(np.interp(12.5, COAST_TORQUE_BP, COAST_TORQUE_V), 37.0, places=3)
+    self.assertAlmostEqual(np.interp(17.5, COAST_TORQUE_BP, COAST_TORQUE_V), 83.0, places=3)
+    self.assertAlmostEqual(np.interp(23.0, COAST_TORQUE_BP, COAST_TORQUE_V), 103.0, places=3)
+    self.assertAlmostEqual(np.interp(26.0, COAST_TORQUE_BP, COAST_TORQUE_V), 103.0, places=3)
+
+  def test_fuel_shutoff_strict_two_nm_boundary(self):
+    self.ci.CC.engine_torque_req_last = -2.0
+    at_two = self._last(step_long(self.ci, accel=1.0))
+    self.assertAlmostEqual(at_two["ENGINE_TORQUE_REQUEST"], 2.0, places=2)
+    self.assertEqual(at_two["DISABLE_FUEL_SHUTOFF"], 0)
+    above = self._last(step_long(self.ci, accel=1.0))
+    self.assertGreater(above["ENGINE_TORQUE_REQUEST"], 2.0)
+    self.assertEqual(above["DISABLE_FUEL_SHUTOFF"], 1)
 
   def test_standstill_resume_transitions_to_starting_and_ramps(self):
     hold = self._last(step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0))

@@ -30,6 +30,7 @@ class TestRamDtAlphaLongInterface(unittest.TestCase):
     self.assertEqual(list(CP.longitudinalTuning.kiBP), [0., 35.])
     for got, want in zip(CP.longitudinalTuning.kiV, [0.18, 0.12], strict=True):
       self.assertAlmostEqual(got, want, places=6)
+    self.assertAlmostEqual(CP.steerActuatorDelay, 0.16, places=6)
     self.assertEqual(CP.deprecated.vEgoStopping, 0.5)
     self.assertEqual(CP.deprecated.vEgoStarting, 0.5)
     self.assertEqual(CP.stopAccel, -1.5)
