@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import unittest
 
+from opendbc.car.chrysler.chryslercan import chrysler_checksum
 from opendbc.car.chrysler.values import ChryslerSafetyFlags
 from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerSafetyFlagsSP
 from opendbc.car.structs import CarParams
@@ -282,10 +283,23 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
     self.assertTrue(rewritten[0] & 0x01)
     self.assertTrue(rewritten[0] & 0x02)
     self.assertTrue(rewritten[0] & 0x40)
+    self.assertEqual(rewritten[2], chrysler_checksum(0xB1, None, bytearray(rewritten[:3])))
+
+  def test_cruise_buttons_forwarding_recomputes_crc_for_engage_bits(self):
+    for signal in ("ACC_Accel", "ACC_Decel", "ACC_Resume"):
+      with self.subTest(signal=signal):
+        msg = self.packer.make_can_msg_safety("CRUISE_BUTTONS", 0, {signal: 1})
+        rewritten = fwd_rewrite(self.safety, msg)
+        self.assertEqual(rewritten[0] & 0x1C, 0)
+        self.assertEqual(rewritten[2], chrysler_checksum(0xB1, None, bytearray(rewritten[:3])))
 
   def test_cruise_buttons_forwarding_only_changes_cruise_buttons(self):
     other = common.make_msg(0, 0x99, 8)
     self.assertEqual(fwd_rewrite(self.safety, other), bytes(other.data[0:8]))
+
+  def test_cruise_buttons_forwarding_noop_when_no_engage_bits(self):
+    msg = self.packer.make_can_msg_safety("CRUISE_BUTTONS", 0, {"ACC_Cancel": 1, "ACC_Distance_Dec": 1})
+    self.assertEqual(fwd_rewrite(self.safety, msg), bytes(msg.data[0:8]))
 
   def test_das_3_inactive(self):
     self.safety.set_controls_allowed(False)

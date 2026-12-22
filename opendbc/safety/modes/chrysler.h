@@ -398,6 +398,7 @@ static const safety_hooks chrysler_hooks = {
   .get_checksum = chrysler_get_checksum,
   .compute_checksum = chrysler_compute_checksum,
   .fwd_clear = chrysler_fwd_clear,
+  .fwd_recompute_checksum = true,
 };
 
 #endif  // SAFETY_MODES_CHRYSLER_H

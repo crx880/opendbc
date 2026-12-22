@@ -315,6 +315,7 @@ typedef struct {
   shadow_slot_hook shadow_slot;
   slot_build_hook shadow_build;
   fwd_clear_hook fwd_clear;
+  bool fwd_recompute_checksum;
 } safety_hooks;
 
 bool safety_rx_hook(const CANPacket_t *msg);

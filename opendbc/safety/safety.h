@@ -592,8 +592,18 @@ void safety_fwd_rewrite(CANPacket_t *msg) {
       same = same && (clear[i] == clear_b[i]);
     }
     if (safety_redundancy_check(same)) {
+      bool changed = false;
       for (unsigned int i = 0U; i < GET_LEN(msg); i++) {
+        const uint8_t before = msg->data[i];
         msg->data[i] &= (uint8_t)~clear[i];
+        changed = changed || (msg->data[i] != before);
+      }
+      if (changed && safety_setup.current_hooks->fwd_recompute_checksum &&
+          (safety_setup.current_hooks->compute_checksum != NULL)) {
+        const uint32_t len = GET_LEN(msg);
+        if (len > 0U) {
+          msg->data[len - 1U] = (uint8_t)safety_setup.current_hooks->compute_checksum(msg);
+        }
       }
     }
   }
