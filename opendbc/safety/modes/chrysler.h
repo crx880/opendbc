@@ -105,6 +105,12 @@ static uint8_t chrysler_get_counter(const CANPacket_t *msg) {
   return (uint8_t)((msg->addr == CHRYSLER_RAM_DT_CRUISE_BUTTONS) ? (msg->data[1] >> 4) : (msg->data[6] >> 4));
 }
 
+static void chrysler_fwd_clear(const CANPacket_t *msg, uint8_t *clear) {
+  if (safety_setup.chrysler_long && msg_matches(msg, CHRYSLER_RAM_DT_CRUISE_BUTTONS, 0U)) {
+    clear[0] = (uint8_t)((1U << 2) | (1U << 3) | (1U << 4));
+  }
+}
+
 static void chrysler_rx_hook(const CANPacket_t *msg) {
   // Measured EPS torque
   if (msg_matches(msg, chrysler_get_addrs()->EPS_2, 0U)) {
@@ -391,6 +397,7 @@ static const safety_hooks chrysler_hooks = {
   .get_counter = chrysler_get_counter,
   .get_checksum = chrysler_get_checksum,
   .compute_checksum = chrysler_compute_checksum,
+  .fwd_clear = chrysler_fwd_clear,
 };
 
 #endif  // SAFETY_MODES_CHRYSLER_H

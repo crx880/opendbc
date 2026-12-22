@@ -120,6 +120,11 @@ class TestChryslerRamDTSafety(TestChryslerSafety):
   def _lkas_button_msg(self, enabled):
     values = {"LKAS_Button": enabled}
     return self.packer.make_can_msg_safety("Center_Stack_2", 0, values)
+
+  def test_cruise_buttons_forwarding_unchanged_stock(self):
+    msg = self.packer.make_can_msg_safety("CRUISE_BUTTONS", 0, {"ACC_Decel": 1, "ACC_Cancel": 1})
+    self.assertEqual(fwd_rewrite(self.safety, msg), bytes(msg.data[0:8]))
+
 class TestChryslerRamHDSafety(TestChryslerSafety):
   DBC = "chrysler_ram_hd_generated"
 
@@ -160,6 +165,13 @@ class TestChryslerRamHDAltButtonSafety(TestChryslerRamHDSafety):
     return self.packer.make_can_msg_safety("CRUISE_BUTTONS_ALT", self.DAS_BUS, values)
 
 
+def fwd_rewrite(safety, msg):
+  out = libsafety_py.ffi.new('CANPacket_t *')
+  out[0] = msg[0]
+  safety.safety_fwd_rewrite(out)
+  return bytes(out[0].data[0:8])
+
+
 class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
   SAFETY_PARAM = ChryslerSafetyFlags.RAM_DT | ChryslerSafetyFlags.LONG
 
@@ -179,6 +191,9 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
 
   # cruise buttons are not TX'd under openpilot longitudinal
   def test_buttons(self):
+    pass
+
+  def test_cruise_buttons_forwarding_unchanged_stock(self):
     pass
 
   def _button_msg(self, cancel=False, resume=False, accel=False, decel=False):
@@ -255,6 +270,22 @@ class TestChryslerRamDTLongSafety(TestChryslerRamDTSafety):
     self.safety.set_controls_allowed(False)
     self._rx(self._pcm_status_msg(True))
     self.assertFalse(self.safety.get_controls_allowed())
+
+  def test_cruise_buttons_forwarding_strips_engage_bits(self):
+    msg = self.packer.make_can_msg_safety("CRUISE_BUTTONS", 0, {
+      "ACC_Cancel": 1, "ACC_Distance_Dec": 1, "ACC_Accel": 1, "ACC_Decel": 1, "ACC_Resume": 1, "Cruise_OnOff": 1,
+    })
+    rewritten = fwd_rewrite(self.safety, msg)
+    original = int(msg.data[0])
+    self.assertEqual(original & 0x1C, 0x1C)
+    self.assertEqual(rewritten[0], original & ~0x1C)
+    self.assertTrue(rewritten[0] & 0x01)
+    self.assertTrue(rewritten[0] & 0x02)
+    self.assertTrue(rewritten[0] & 0x40)
+
+  def test_cruise_buttons_forwarding_only_changes_cruise_buttons(self):
+    other = common.make_msg(0, 0x99, 8)
+    self.assertEqual(fwd_rewrite(self.safety, other), bytes(other.data[0:8]))
 
   def test_das_3_inactive(self):
     self.safety.set_controls_allowed(False)

@@ -1,7 +1,7 @@
 import unittest
 
 from opendbc.can import CANPacker
-from opendbc.car import gen_empty_fingerprint
+from opendbc.car import gen_empty_fingerprint, structs
 from opendbc.car.chrysler.interface import CarInterface
 from opendbc.car.chrysler.values import CAR
 
@@ -41,6 +41,16 @@ class TestRamDtCarState(unittest.TestCase):
     self.assertFalse(ret.cruiseState.enabled)
     self.assertEqual(ret.cruiseState.standstill, ret.standstill)
     self.assertTrue(ret.standstill)
+
+  def test_reads_driver_buttons_from_bus0(self):
+    ci = interface(True)
+    ci.update([])
+    packer = CANPacker(DBC_NAME)
+    buttons = packer.make_can_msg("CRUISE_BUTTONS", 0, {"ACC_Decel": 1})[1]
+    das_3 = packer.make_can_msg("DAS_3", 2, {"ACC_AVAILABLE": 1})[1]
+    esp_8 = packer.make_can_msg("ESP_8", 0, {"Vehicle_Speed": 10.0})[1]
+    ret = ci.update([(0, [(0xB1, buttons, 0), (DAS_3, das_3, 2), (ESP_8, esp_8, 0)])])[0]
+    self.assertTrue(any(e.type == structs.CarState.ButtonEvent.Type.decelCruise and e.pressed for e in ret.buttonEvents))
 
   def test_long_standstill_override_is_isolated(self):
     ci = interface(True)
