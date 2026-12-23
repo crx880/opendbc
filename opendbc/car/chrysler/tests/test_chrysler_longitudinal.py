@@ -71,22 +71,35 @@ class TestRamDtLongitudinal(unittest.TestCase):
     das = self._last(sends)
     self.assertEqual(das["ACC_STANDSTILL"], 0)
 
-    sends = step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0)
-    das = self._last(sends)
+    for _ in range(12):
+      sends = step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0)
+      das = self._last(sends)
     self.assertEqual(das["ACC_STANDSTILL"], 1)
     self.assertEqual(das["ACC_GO"], 0)
     self.assertEqual(das["ACC_DECEL_REQ"], 1)
     self.assertAlmostEqual(das["ACC_DECEL"], -1.5, places=2)
     self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], -30.0, places=2)
 
+  def test_standstill_transition_rate_limits_from_positive(self):
+    self.ci.CC.engine_torque_req_last = 10.0
+    torques = []
+    for _ in range(12):
+      das = self._last(step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0))
+      torques.append(das["ENGINE_TORQUE_REQUEST"])
+    self.assertAlmostEqual(torques[0], 6.0, places=2)
+    self.assertAlmostEqual(torques[-1], -30.0, places=2)
+    self.assertTrue(all(abs(b - a) <= 4.0 + 1e-6 for a, b in zip(torques, torques[1:], strict=False)), torques)
+
   def test_coast_torque_curve_is_monotonic_and_anchored(self):
     self.assertEqual(len(COAST_TORQUE_BP), len(COAST_TORQUE_V))
     self.assertTrue(all(b > a for a, b in zip(COAST_TORQUE_BP, COAST_TORQUE_BP[1:], strict=False)))
     self.assertTrue(all(b >= a for a, b in zip(COAST_TORQUE_V, COAST_TORQUE_V[1:], strict=False)))
-    self.assertAlmostEqual(np.interp(12.5, COAST_TORQUE_BP, COAST_TORQUE_V), 37.0, places=3)
-    self.assertAlmostEqual(np.interp(17.5, COAST_TORQUE_BP, COAST_TORQUE_V), 83.0, places=3)
-    self.assertAlmostEqual(np.interp(23.0, COAST_TORQUE_BP, COAST_TORQUE_V), 103.0, places=3)
-    self.assertAlmostEqual(np.interp(26.0, COAST_TORQUE_BP, COAST_TORQUE_V), 103.0, places=3)
+    self.assertAlmostEqual(np.interp(7.5, COAST_TORQUE_BP, COAST_TORQUE_V), 25.0, places=3)
+    self.assertAlmostEqual(np.interp(12.5, COAST_TORQUE_BP, COAST_TORQUE_V), 100.0, places=3)
+    self.assertAlmostEqual(np.interp(17.5, COAST_TORQUE_BP, COAST_TORQUE_V), 105.0, places=3)
+    self.assertAlmostEqual(np.interp(23.0, COAST_TORQUE_BP, COAST_TORQUE_V), 113.0, places=3)
+    self.assertAlmostEqual(np.interp(28.0, COAST_TORQUE_BP, COAST_TORQUE_V), 113.0, places=3)
+    self.assertAlmostEqual(np.interp(30.0, COAST_TORQUE_BP, COAST_TORQUE_V), 113.0, places=3)
 
   def test_fuel_shutoff_strict_two_nm_boundary(self):
     self.ci.CC.engine_torque_req_last = -2.0
@@ -98,7 +111,8 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(above["DISABLE_FUEL_SHUTOFF"], 1)
 
   def test_standstill_resume_transitions_to_starting_and_ramps(self):
-    hold = self._last(step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0))
+    for _ in range(12):
+      hold = self._last(step_long(self.ci, accel=-1.5, long_state=LongCtrlState.stopping, speed=0.0))
     self.assertEqual(hold["ACC_STANDSTILL"], 1)
     self.assertEqual(hold["ACC_DECEL_REQ"], 1)
     self.assertAlmostEqual(hold["ENGINE_TORQUE_REQUEST"], -30.0, places=2)
@@ -246,7 +260,7 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(negative["DISABLE_FUEL_SHUTOFF"], 0)
 
   def test_fuel_shutoff_and_etr_max_gating(self):
-    low = self._last(step_long(self.ci, accel=-0.12))
+    low = self._last(step_long(self.ci, accel=-0.13))
     self.assertGreater(low["ENGINE_TORQUE_REQUEST"], 0.0)
     self.assertLessEqual(low["ENGINE_TORQUE_REQUEST"], 2.0)
     self.assertEqual(low["DISABLE_FUEL_SHUTOFF"], 0)

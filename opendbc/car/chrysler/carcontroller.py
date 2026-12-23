@@ -15,11 +15,11 @@ from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerFlagsSP
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 
 LONG_TORQUE_RATE_NM = 4.0
-# 0-5 m/s stays conservative (creep/accel median is noisy). The 5-10 m/s bin (57.8 Nm lower-gear load)
-# is intentionally smoothed instead of fitted so the city table stays monotonic without an aggressive jump.
-# Anchors below are steady-state DAS_3 medians at the centers of the 10-15 (37.2), 15-20 (79.8), and 20-26 (102.9) m/s bins.
-COAST_TORQUE_BP = [0.0, 5.0, 12.5, 17.5, 23.0, 26.0]
-COAST_TORQUE_V = [10.0, 15.0, 37.0, 83.0, 103.0, 103.0]
+# Anchored near route 0000007c steady-state DAS_3 medians at the 0-5 (10.0), 5-10 (26.8),
+# 10-15 (100.1), 20-26 (115.8), and 26-30 (113.2) m/s bins. The 5-10 and high-speed anchors
+# are slightly smoothed to keep the table monotonic and avoid a step at the plateau.
+COAST_TORQUE_BP = [0.0, 2.5, 7.5, 12.5, 17.5, 23.0, 28.0, 30.0]
+COAST_TORQUE_V = [10.0, 10.0, 25.0, 100.0, 105.0, 113.0, 113.0, 113.0]
 BRAKE_ENTER_ACCEL = -0.30
 BRAKE_EXIT_ACCEL = -0.15
 FUEL_SHUTOFF_NM = 2.0
@@ -139,7 +139,9 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
         if long_state == LongCtrlState.stopping and CS.out.standstill:
           self.brake_pre_drop = 0
           self.in_braking_mode = False
-          engine_torque_req = -30.0
+          engine_torque_req = float(np.clip(-30.0,
+                                            self.engine_torque_req_last - LONG_TORQUE_RATE_NM,
+                                            self.engine_torque_req_last + LONG_TORQUE_RATE_NM))
           acc_decel_req = 1
           acc_decel = -1.5
           standstill = 1

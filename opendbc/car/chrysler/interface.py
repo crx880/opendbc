@@ -81,7 +81,7 @@ class CarInterface(CarInterfaceBase):
 
     # Ram
     elif candidate == CAR.RAM_1500_5TH_GEN:
-      ret.steerActuatorDelay = 0.16  # candidate 0.14-0.18 s (baseline 0.20 s)
+      ret.steerActuatorDelay = 0.16  # sweep 0.16-0.24 s (A/B 0.16 vs 0.20-0.22; baseline 0.20 s)
       # Older EPS FW allow steer to zero
       if any(fw.ecu == 'eps' and b"68" < fw.fwVersion[:4] <= b"6831" for fw in car_fw):
         ret.minSteerSpeed = 0.
