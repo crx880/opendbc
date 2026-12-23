@@ -15,9 +15,10 @@ from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerFlagsSP
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 
 LONG_TORQUE_RATE_NM = 4.0
-# Anchored near route 0000007c steady-state DAS_3 medians at the 0-5 (10.0), 5-10 (26.8),
-# 10-15 (100.1), 20-26 (115.8), and 26-30 (113.2) m/s bins. The 5-10 and high-speed anchors
-# are slightly smoothed to keep the table monotonic and avoid a step at the plateau.
+# Anchored near combined 0000007c/0000007e steady-state DAS_3 medians: 0-5 m/s (10.0),
+# 5-10 (~25-27), 10-15 (~100), and the high-speed plateau (~113 at 23-30 m/s). The
+# 15-20 median (79.8) is below 10-15, so it is not anchored separately; the 5-15
+# transition is intentionally monotonic to avoid a step/oscillation.
 COAST_TORQUE_BP = [0.0, 2.5, 7.5, 12.5, 17.5, 23.0, 28.0, 30.0]
 COAST_TORQUE_V = [10.0, 10.0, 25.0, 100.0, 105.0, 113.0, 113.0, 113.0]
 BRAKE_ENTER_ACCEL = -0.30
