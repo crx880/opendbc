@@ -47,8 +47,8 @@ legend = ["LAT_ACCEL_FACTOR", "MAX_LAT_ACCEL_MEASURED", "FRICTION"]
 "COMMA_BODY" = [nan, 1000, nan]
 
 # Totally new cars
-# RAM 1500 candidate sweep inside STEER_MAX=350: LAF 1.85/2.0/2.15, MAX_LAT_ACCEL 1.8/2.0/2.2, FRICTION 0.05/0.08/0.12; NNLC on/off and steerActuatorDelay 0.16 vs 0.20-0.22 s
-"RAM_1500_5TH_GEN" = [2.0, 2.0, 0.05]
+# RAM 1500 fitted candidate inside STEER_MAX=350: route 8a torqued fit LAF~1.85, friction~0.10; sweep friction 0.08/0.09/0.10, NNLC on/off, steerActuatorDelay 0.22-0.30 s
+"RAM_1500_5TH_GEN" = [1.85, 2.0, 0.10]
 "RAM_HD_5TH_GEN" = [1.4, 1.4, 0.05]
 "SUBARU_OUTBACK" = [2.0, 1.5, 0.2]
 "CADILLAC_ESCALADE" = [1.899999976158142, 1.842270016670227, 0.1120000034570694]

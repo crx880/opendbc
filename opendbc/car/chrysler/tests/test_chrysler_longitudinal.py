@@ -90,6 +90,29 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertAlmostEqual(torques[-1], -30.0, places=2)
     self.assertTrue(all(abs(b - a) <= 4.0 + 1e-6 for a, b in zip(torques, torques[1:], strict=False)), torques)
 
+  def test_positive_accel_rate_scales_above_10_mps(self):
+    first = self._last(step_long(self.ci, accel=1.0, speed=45.0))
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 6.0, places=2)
+    second = self._last(step_long(self.ci, accel=1.0, speed=45.0))
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 12.0, places=2)
+
+  def test_positive_accel_rate_stays_four_near_zero_and_below_10_mps(self):
+    near_zero = self._last(step_long(self.ci, accel=0.2, speed=45.0))
+    self.assertAlmostEqual(near_zero["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+
+    low_speed_ci = car_interface(alpha_long=True)
+    low_speed = self._last(step_long(low_speed_ci, accel=1.0, speed=20.0))
+    self.assertAlmostEqual(low_speed["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+
+  def test_braking_rate_stays_four_at_high_speed(self):
+    first = self._last(step_long(self.ci, accel=-1.0, speed=45.0))
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], -4.0, places=2)
+
+  def test_positive_accel_can_reach_torque_max(self):
+    for _ in range(60):
+      das = self._last(step_long(self.ci, accel=2.0, speed=50.0))
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 320.0, places=2)
+
   def test_coast_torque_curve_is_monotonic_and_anchored(self):
     self.assertEqual(len(COAST_TORQUE_BP), len(COAST_TORQUE_V))
     self.assertTrue(all(b > a for a, b in zip(COAST_TORQUE_BP, COAST_TORQUE_BP[1:], strict=False)))

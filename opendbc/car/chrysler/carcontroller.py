@@ -15,6 +15,9 @@ from opendbc.sunnypilot.car.chrysler.values_ext import ChryslerFlagsSP
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 
 LONG_TORQUE_RATE_NM = 4.0
+LONG_TORQUE_ACCEL_RATE_NM = 6.0
+LONG_TORQUE_ACCEL_RATE_MIN_SPEED = 10.0
+LONG_TORQUE_ACCEL_RATE_MIN_ACCEL = 0.3
 # Anchored near combined 7a/7b/7e steady-state DAS_3 medians: 0-5 m/s (10.0), 5-10
 # (~25-27), 15-20 (79.8), and the high-speed plateau (~113 at 23-30 m/s). The 10-15
 # route median (100-103) is intentionally bridged through 60 Nm at 12.5 m/s to avoid
@@ -24,6 +27,12 @@ COAST_TORQUE_V = [10.0, 10.0, 25.0, 60.0, 82.0, 113.0, 113.0, 113.0]
 BRAKE_ENTER_ACCEL = -0.30
 BRAKE_EXIT_ACCEL = -0.15
 FUEL_SHUTOFF_NM = 2.0
+
+
+def _long_torque_rate(applied_accel: float, v_ego: float) -> float:
+  if applied_accel > LONG_TORQUE_ACCEL_RATE_MIN_ACCEL and v_ego > LONG_TORQUE_ACCEL_RATE_MIN_SPEED:
+    return LONG_TORQUE_ACCEL_RATE_NM
+  return LONG_TORQUE_RATE_NM
 
 
 class CarController(CarControllerBase, MadsCarController, CarControllerExt, IntelligentCruiseButtonManagementInterface):
@@ -181,11 +190,12 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
           else:
             self.brake_pre_drop = 0
             coast_torque = float(np.interp(CS.out.vEgo, COAST_TORQUE_BP, COAST_TORQUE_V))
-            desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, 280.0]))
+            desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, self.params.TORQUE_MAX]))
             desired_torque = min(desired_torque, self.params.TORQUE_MAX)
+            rate = _long_torque_rate(applied_accel, CS.out.vEgo)
             engine_torque_req = float(np.clip(desired_torque,
-                                              self.engine_torque_req_last - LONG_TORQUE_RATE_NM,
-                                              self.engine_torque_req_last + LONG_TORQUE_RATE_NM))
+                                              self.engine_torque_req_last - rate,
+                                              self.engine_torque_req_last + rate))
             acc_decel_req = 0
             acc_decel = self.params.NEUTRAL_DECEL
 
