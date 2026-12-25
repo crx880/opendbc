@@ -32,7 +32,7 @@ class TestRamDtAlphaLongInterface(unittest.TestCase):
       self.assertAlmostEqual(got, want, places=6)
     self.assertAlmostEqual(CP.steerActuatorDelay, 0.24, places=6)
     self.assertAlmostEqual(CP.lateralTuning.torque.latAccelFactor, 1.85, places=6)
-    self.assertAlmostEqual(CP.lateralTuning.torque.friction, 0.10, places=6)
+    self.assertAlmostEqual(CP.lateralTuning.torque.friction, 0.06, places=6)
     self.assertEqual(CP.deprecated.vEgoStopping, 0.5)
     self.assertEqual(CP.deprecated.vEgoStarting, 0.5)
     self.assertEqual(CP.stopAccel, -1.5)

@@ -17,7 +17,7 @@ LongCtrlState = structs.CarControl.Actuators.LongControlState
 LONG_TORQUE_RATE_NM = 4.0
 LONG_TORQUE_ACCEL_RATE_NM = 6.0
 LONG_TORQUE_ACCEL_RATE_MIN_SPEED = 10.0
-LONG_TORQUE_ACCEL_RATE_MIN_ACCEL = 0.3
+LONG_TORQUE_ACCEL_RATE_MIN_ACCEL = 0.15
 # Anchored near combined 7a/7b/7e steady-state DAS_3 medians: 0-5 m/s (10.0), 5-10
 # (~25-27), 15-20 (79.8), and the high-speed plateau (~113 at 23-30 m/s). The 10-15
 # route median (100-103) is intentionally bridged through 60 Nm at 12.5 m/s to avoid

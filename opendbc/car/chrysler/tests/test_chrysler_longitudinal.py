@@ -96,8 +96,12 @@ class TestRamDtLongitudinal(unittest.TestCase):
     second = self._last(step_long(self.ci, accel=1.0, speed=45.0))
     self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 12.0, places=2)
 
+  def test_positive_accel_rate_scales_at_lower_accel_threshold(self):
+    first = self._last(step_long(self.ci, accel=0.2, speed=45.0))
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 6.0, places=2)
+
   def test_positive_accel_rate_stays_four_near_zero_and_below_10_mps(self):
-    near_zero = self._last(step_long(self.ci, accel=0.2, speed=45.0))
+    near_zero = self._last(step_long(self.ci, accel=0.1, speed=45.0))
     self.assertAlmostEqual(near_zero["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
 
     low_speed_ci = car_interface(alpha_long=True)
