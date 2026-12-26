@@ -18,21 +18,32 @@ LONG_TORQUE_RATE_NM = 4.0
 LONG_TORQUE_ACCEL_RATE_NM = 6.0
 LONG_TORQUE_ACCEL_RATE_MIN_SPEED = 10.0
 LONG_TORQUE_ACCEL_RATE_MIN_ACCEL = 0.15
+LONG_TORQUE_LOW_SPEED_UP_RATE_NM = 1.75
+LONG_TORQUE_LOW_SPEED_MAX_SPEED = 8.0
 # Anchored near combined 7a/7b/7e steady-state DAS_3 medians: 0-5 m/s (10.0), 5-10
 # (~25-27), 15-20 (79.8), and the high-speed plateau (~113 at 23-30 m/s). The 10-15
 # route median (100-103) is intentionally bridged through 60 Nm at 12.5 m/s to avoid
 # the previous 25->100 Nm cliff while keeping the table monotonic.
 COAST_TORQUE_BP = [0.0, 2.5, 7.5, 12.5, 17.5, 23.0, 28.0, 30.0]
 COAST_TORQUE_V = [10.0, 10.0, 25.0, 60.0, 82.0, 113.0, 113.0, 113.0]
+LONG_ACCEL_TORQUE_MAX_BP = [0.0, 5.0, 10.0, 15.0, 22.0]
+LONG_ACCEL_TORQUE_MAX_V = [150.0, 195.0, 270.0, 320.0, 320.0]
 BRAKE_ENTER_ACCEL = -0.30
 BRAKE_EXIT_ACCEL = -0.15
 FUEL_SHUTOFF_NM = 2.0
 
 
-def _long_torque_rate(applied_accel: float, v_ego: float) -> float:
-  if applied_accel > LONG_TORQUE_ACCEL_RATE_MIN_ACCEL and v_ego > LONG_TORQUE_ACCEL_RATE_MIN_SPEED:
-    return LONG_TORQUE_ACCEL_RATE_NM
-  return LONG_TORQUE_RATE_NM
+def _long_torque_rates(desired_torque: float, last_torque: float, applied_accel: float, v_ego: float) -> tuple[float, float]:
+  down_rate = LONG_TORQUE_RATE_NM
+  if desired_torque <= last_torque:
+    return down_rate, down_rate
+  if v_ego < LONG_TORQUE_LOW_SPEED_MAX_SPEED:
+    up_rate = LONG_TORQUE_LOW_SPEED_UP_RATE_NM
+  elif applied_accel > LONG_TORQUE_ACCEL_RATE_MIN_ACCEL and v_ego > LONG_TORQUE_ACCEL_RATE_MIN_SPEED:
+    up_rate = LONG_TORQUE_ACCEL_RATE_NM
+  else:
+    up_rate = LONG_TORQUE_RATE_NM
+  return up_rate, down_rate
 
 
 class CarController(CarControllerBase, MadsCarController, CarControllerExt, IntelligentCruiseButtonManagementInterface):
@@ -160,9 +171,10 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
           self.brake_pre_drop = 0
           self.in_braking_mode = False
           coast_torque = float(np.interp(CS.out.vEgo, COAST_TORQUE_BP, COAST_TORQUE_V))
-          engine_torque_req = float(np.clip(coast_torque,
+          start_torque = float(np.interp(applied_accel, [0.0, 1.0], [coast_torque, 35.0]))
+          engine_torque_req = float(np.clip(start_torque,
                                             self.engine_torque_req_last - LONG_TORQUE_RATE_NM,
-                                            self.engine_torque_req_last + LONG_TORQUE_RATE_NM))
+                                            self.engine_torque_req_last + 1.5))
           acc_decel_req = 0
           acc_decel = self.params.NEUTRAL_DECEL
           go = 1
@@ -190,12 +202,16 @@ class CarController(CarControllerBase, MadsCarController, CarControllerExt, Inte
           else:
             self.brake_pre_drop = 0
             coast_torque = float(np.interp(CS.out.vEgo, COAST_TORQUE_BP, COAST_TORQUE_V))
-            desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, self.params.TORQUE_MAX]))
+            accel_torque_max = min(
+              float(np.interp(CS.out.vEgo, LONG_ACCEL_TORQUE_MAX_BP, LONG_ACCEL_TORQUE_MAX_V)),
+              self.params.TORQUE_MAX,
+            )
+            desired_torque = float(np.interp(applied_accel, [-0.25, 0.0, 1.4], [-15.0, coast_torque, accel_torque_max]))
             desired_torque = min(desired_torque, self.params.TORQUE_MAX)
-            rate = _long_torque_rate(applied_accel, CS.out.vEgo)
+            up_rate, down_rate = _long_torque_rates(desired_torque, self.engine_torque_req_last, applied_accel, CS.out.vEgo)
             engine_torque_req = float(np.clip(desired_torque,
-                                              self.engine_torque_req_last - rate,
-                                              self.engine_torque_req_last + rate))
+                                              self.engine_torque_req_last - down_rate,
+                                              self.engine_torque_req_last + up_rate))
             acc_decel_req = 0
             acc_decel = self.params.NEUTRAL_DECEL
 

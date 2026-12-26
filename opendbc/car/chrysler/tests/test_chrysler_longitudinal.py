@@ -42,14 +42,14 @@ class TestRamDtLongitudinal(unittest.TestCase):
   def test_engaged_gas_sets_torque_and_fuel_shutoff(self):
     first = self._last(step_long(self.ci, accel=1.0, long_active=True))
     das = self._last(step_long(self.ci, accel=1.0, long_active=True))
-    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
-    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 0)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 1.75, places=2)
     self.assertEqual(das["ACC_ACTIVE"], 1)
     self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
     self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 1)
     self.assertEqual(das["ACC_DECEL_REQ"], 0)
     self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
-    self.assertGreater(das["ENGINE_TORQUE_REQUEST"], 5.0)
+    self.assertGreater(das["ENGINE_TORQUE_REQUEST"], 3.0)
 
   def test_brake_has_two_frame_torque_max_pre_drop(self):
     first = self._last(step_long(self.ci, accel=-1.0))
@@ -100,13 +100,20 @@ class TestRamDtLongitudinal(unittest.TestCase):
     first = self._last(step_long(self.ci, accel=0.2, speed=45.0))
     self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 6.0, places=2)
 
-  def test_positive_accel_rate_stays_four_near_zero_and_below_10_mps(self):
+  def test_positive_accel_rate_near_zero_and_low_speed_asymmetric_slew(self):
     near_zero = self._last(step_long(self.ci, accel=0.1, speed=45.0))
     self.assertAlmostEqual(near_zero["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
 
     low_speed_ci = car_interface(alpha_long=True)
-    low_speed = self._last(step_long(low_speed_ci, accel=1.0, speed=20.0))
-    self.assertAlmostEqual(low_speed["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+    first = self._last(step_long(low_speed_ci, accel=1.0, speed=20.0))
+    second = self._last(step_long(low_speed_ci, accel=1.0, speed=20.0))
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 1.75, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 3.5, places=2)
+
+    down_ci = car_interface(alpha_long=True)
+    down_ci.CC.engine_torque_req_last = 50.0
+    down = self._last(step_long(down_ci, accel=0.0, speed=20.0))
+    self.assertAlmostEqual(down["ENGINE_TORQUE_REQUEST"], 46.0, places=2)
 
   def test_braking_rate_stays_four_at_high_speed(self):
     first = self._last(step_long(self.ci, accel=-1.0, speed=45.0))
@@ -114,8 +121,16 @@ class TestRamDtLongitudinal(unittest.TestCase):
 
   def test_positive_accel_can_reach_torque_max(self):
     for _ in range(60):
-      das = self._last(step_long(self.ci, accel=2.0, speed=50.0))
+      das = self._last(step_long(self.ci, accel=2.0, speed=60.0))
     self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 320.0, places=2)
+
+  def test_speed_scheduled_accel_torque_max(self):
+    for speed_kmh, expected_max, steps in ((0.0, 150.0, 120), (18.0, 195.0, 120), (54.0, 320.0, 60)):
+      with self.subTest(speed_kmh=speed_kmh):
+        ci = car_interface(alpha_long=True)
+        for _ in range(steps):
+          das = self._last(step_long(ci, accel=2.0, speed=speed_kmh))
+        self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], expected_max, places=2)
 
   def test_coast_torque_curve_is_monotonic_and_anchored(self):
     self.assertEqual(len(COAST_TORQUE_BP), len(COAST_TORQUE_V))
@@ -129,7 +144,7 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertAlmostEqual(np.interp(30.0, COAST_TORQUE_BP, COAST_TORQUE_V), 113.0, places=3)
 
   def test_fuel_shutoff_strict_two_nm_boundary(self):
-    self.ci.CC.engine_torque_req_last = -2.0
+    self.ci.CC.engine_torque_req_last = 0.25
     at_two = self._last(step_long(self.ci, accel=1.0))
     self.assertAlmostEqual(at_two["ENGINE_TORQUE_REQUEST"], 2.0, places=2)
     self.assertEqual(at_two["DISABLE_FUEL_SHUTOFF"], 0)
@@ -146,7 +161,7 @@ class TestRamDtLongitudinal(unittest.TestCase):
 
     prev = hold["ENGINE_TORQUE_REQUEST"]
     reached_above_coast = False
-    for step in range(20):
+    for step in range(36):
       speed = 0.0 if step < 5 else 20.0
       das = self._last(step_long(self.ci, accel=0.7, long_state=LongCtrlState.starting, speed=speed))
       self.assertEqual(das["ACC_STANDSTILL"], 0)
@@ -166,8 +181,8 @@ class TestRamDtLongitudinal(unittest.TestCase):
     self.assertEqual(das["ACC_STANDSTILL"], 0)
     self.assertEqual(das["ACC_GO"], 1)
     self.assertEqual(das["ENGINE_TORQUE_REQUEST_MAX"], 1)
-    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 1)
-    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
+    self.assertEqual(das["DISABLE_FUEL_SHUTOFF"], 0)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 1.5, places=2)
     self.assertEqual(das["ACC_DECEL_REQ"], 0)
     self.assertAlmostEqual(das["ACC_DECEL"], 3.994, places=3)
 
@@ -258,27 +273,33 @@ class TestRamDtLongitudinal(unittest.TestCase):
   def test_starting_torque_rate_limit(self):
     first = self._last(step_long(self.ci, long_state=LongCtrlState.starting))
     second = self._last(step_long(self.ci, long_state=LongCtrlState.starting))
-    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
-    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 8.0, places=2)
-    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 1.5, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 3.0, places=2)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 0)
     self.assertEqual(second["DISABLE_FUEL_SHUTOFF"], 1)
+
+  def test_starting_torque_capped_at_35(self):
+    for _ in range(40):
+      das = self._last(step_long(self.ci, accel=1.0, long_state=LongCtrlState.starting))
+    self.assertLessEqual(das["ENGINE_TORQUE_REQUEST"], 35.0)
+    self.assertAlmostEqual(das["ENGINE_TORQUE_REQUEST"], 35.0, places=2)
 
   def test_engagement_torque_ramp(self):
     disengaged = self._last(step_long(self.ci, long_active=False, ENGINE_TORQUE_REQUEST=0.0))
     self.assertAlmostEqual(disengaged["ENGINE_TORQUE_REQUEST"], 0.0, places=2)
     first = self._last(step_long(self.ci, accel=1.0, long_active=True))
     second = self._last(step_long(self.ci, accel=1.0, long_active=True))
-    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.0, places=2)
-    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 8.0, places=2)
-    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 1.75, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 3.5, places=2)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 0)
     self.assertEqual(second["DISABLE_FUEL_SHUTOFF"], 1)
 
   def test_coast_fuel_shutoff_follows_torque_sign(self):
     first = self._last(step_long(self.ci, accel=0.0))
     positive = self._last(step_long(self.ci, accel=0.0))
     self.assertGreater(first["ENGINE_TORQUE_REQUEST"], 0.0)
-    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 1)
-    self.assertGreater(positive["ENGINE_TORQUE_REQUEST"], 5.0)
+    self.assertEqual(first["DISABLE_FUEL_SHUTOFF"], 0)
+    self.assertGreater(positive["ENGINE_TORQUE_REQUEST"], 2.0)
     self.assertEqual(positive["DISABLE_FUEL_SHUTOFF"], 1)
 
     neg_ci = car_interface(alpha_long=True)
@@ -326,8 +347,8 @@ class TestRamDtLongitudinal(unittest.TestCase):
     first = self._last(step_long(self.ci, accel=-1.0))
     second = self._last(step_long(self.ci, accel=-1.0))
     self.assertTrue(self.ci.CC.in_braking_mode)
-    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 16.0, places=2)
-    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 12.0, places=2)
+    self.assertAlmostEqual(first["ENGINE_TORQUE_REQUEST"], 4.75, places=2)
+    self.assertAlmostEqual(second["ENGINE_TORQUE_REQUEST"], 0.75, places=2)
     self.assertLessEqual(first["ENGINE_TORQUE_REQUEST"] - second["ENGINE_TORQUE_REQUEST"], 4.0 + 1e-6)
 
   def test_aeb_reports_factory_decel_in_actuators(self):

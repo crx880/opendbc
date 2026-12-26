@@ -39,10 +39,10 @@ class CarInterface(CarInterfaceBase):
           ret.openpilotLongitudinalControl = True
           ret.pcmCruise = False
           ret.safetyConfigs[0].safetyParam |= ChryslerSafetyFlags.LONG.value
-          ret.longitudinalTuning.deprecated.kpBP = [0., 5., 35.]
-          ret.longitudinalTuning.deprecated.kpV = [0.8, 0.6, 0.4]
-          ret.longitudinalTuning.kiBP = [0., 35.]
-          ret.longitudinalTuning.kiV = [0.18, 0.12]
+          ret.longitudinalTuning.deprecated.kpBP = [0., 5., 15., 35.]
+          ret.longitudinalTuning.deprecated.kpV = [0.45, 0.50, 0.65, 0.50]
+          ret.longitudinalTuning.kiBP = [0., 15., 35.]
+          ret.longitudinalTuning.kiV = [0.12, 0.16, 0.12]
           ret.deprecated.vEgoStopping = 0.5
           ret.deprecated.vEgoStarting = 0.5
           ret.stopAccel = -1.5
@@ -108,7 +108,10 @@ class CarInterface(CarInterfaceBase):
                      car_fw: list[structs.CarParams.CarFw], alpha_long: bool, is_release_sp: bool, docs: bool) -> structs.CarParamsSP:
     if candidate == CAR.RAM_1500_5TH_GEN:
       if stock_cp.minSteerSpeed != 0.:
-        stock_cp.minSteerSpeed = 0.5
+        if any(fw.ecu == 'eps' and fw.fwVersion == b"68552788AC" for fw in car_fw):
+          stock_cp.minSteerSpeed = 2.85
+        else:
+          stock_cp.minSteerSpeed = 0.5
       stock_cp.minEnableSpeed = 14.5
       if any(fw.ecu == 'eps' and fw.fwVersion in (b"68273275AF", b"68273275AG", b"68312176AE", b"68312176AG",) for fw in car_fw):
         stock_cp.minEnableSpeed = 0.
