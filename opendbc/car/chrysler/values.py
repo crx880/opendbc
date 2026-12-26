@@ -101,6 +101,8 @@ class CAR(Platforms):
 
 
 class CarControllerParams:
+  LOW_SPEED_KP_SCALE_LOOKUP = ([3.0, 10.0, 15.0, 25.0], [0.55, 0.55, 0.75, 1.0])  # m/s, factor
+
   def __init__(self, CP):
     self.STEER_STEP = 2  # 50 Hz
     self.STEER_ERROR_MAX = 80

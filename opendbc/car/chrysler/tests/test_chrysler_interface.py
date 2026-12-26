@@ -3,6 +3,7 @@ import unittest
 from opendbc.car import gen_empty_fingerprint, structs
 from opendbc.car.chrysler.interface import CarInterface
 from opendbc.car.chrysler.values import CAR, ChryslerSafetyFlags
+from opendbc.sunnypilot.car.lateral_tune import get_low_speed_kp_scale
 
 
 class TestRamDtAlphaLongInterface(unittest.TestCase):
@@ -25,10 +26,10 @@ class TestRamDtAlphaLongInterface(unittest.TestCase):
     self.assertEqual(CP.safetyConfigs[0].safetyParam & ChryslerSafetyFlags.LONG.value,
                      ChryslerSafetyFlags.LONG.value)
     self.assertEqual(list(CP.longitudinalTuning.deprecated.kpBP), [0., 5., 15., 35.])
-    for got, want in zip(CP.longitudinalTuning.deprecated.kpV, [0.45, 0.50, 0.65, 0.50], strict=True):
+    for got, want in zip(CP.longitudinalTuning.deprecated.kpV, [0.45, 0.55, 0.70, 0.55], strict=True):
       self.assertAlmostEqual(got, want, places=6)
-    self.assertEqual(list(CP.longitudinalTuning.kiBP), [0., 15., 35.])
-    for got, want in zip(CP.longitudinalTuning.kiV, [0.12, 0.16, 0.12], strict=True):
+    self.assertEqual(list(CP.longitudinalTuning.kiBP), [0., 10., 20., 35.])
+    for got, want in zip(CP.longitudinalTuning.kiV, [0.12, 0.22, 0.20, 0.14], strict=True):
       self.assertAlmostEqual(got, want, places=6)
     self.assertAlmostEqual(CP.steerActuatorDelay, 0.24, places=6)
     self.assertAlmostEqual(CP.lateralTuning.torque.latAccelFactor, 1.85, places=6)
@@ -38,6 +39,10 @@ class TestRamDtAlphaLongInterface(unittest.TestCase):
     self.assertEqual(CP.stopAccel, -1.5)
     self.assertAlmostEqual(CP.deprecated.stoppingDecelRate, 0.8, places=6)
     self.assertTrue(CP.deprecated.startingState)
+
+  def test_ram_dt_low_speed_kp_scale_lookup(self):
+    CP = self._params(CAR.RAM_1500_5TH_GEN, True)
+    self.assertEqual(get_low_speed_kp_scale(CP), ([3.0, 10.0, 15.0, 25.0], [0.55, 0.55, 0.75, 1.0]))
 
   def _params_sp(self, car_fw, fingerprint=None):
     fingerprint = fingerprint or gen_empty_fingerprint()
